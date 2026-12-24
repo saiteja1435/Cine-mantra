@@ -848,8 +848,8 @@ app.post('/api/bookings/:bookingId/cancel', (req, res) => {
   res.json({ ok: true });
 });
 
-// ── Serve Built React SPA ────────────────────────────────────
-if (fs.existsSync(DIST)) {
+// ── Serve Built React SPA (non-serverless) ───────────────────
+if (!process.env.VERCEL && fs.existsSync(DIST)) {
   app.use(express.static(DIST));
   app.get('*', (req, res) => {
     if (req.path.startsWith('/api/')) {
@@ -859,6 +859,10 @@ if (fs.existsSync(DIST)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`🎬 CineMantra Node.js server running at http://localhost:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`🎬 CineMantra Node.js server running at http://localhost:${PORT}`);
+  });
+}
+
+export default app;
