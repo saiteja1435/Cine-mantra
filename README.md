@@ -1,40 +1,33 @@
-# CineMantra
+# CineMantra — React + Node.js Edition
 
-A dark, Netflix-style cinema discovery web app built with Python, Flask, HTML5, CSS3, and Vanilla JavaScript.
+CineMantra is a full-stack cinema discovery app built with **React (Vite + React Router)** and **Node.js (Express + built-in `node:sqlite`)** — zero Python/Flask required.
 
-## Setup
+## Tech Stack
+- **Frontend**: React 18, Vite 6, React Router 6, Firebase Auth
+- **Backend**: Node.js + Express 4 (`server/`)
+- **Database**: SQLite via built-in `node:sqlite` (`cinemantra.db`)
+- **APIs**: TMDB, YouTube Data API v3, Serper, Google Gemini
 
-```bash
-python -m venv venv
-venv\Scripts\activate        # Windows
-pip install -r requirements.txt
+## Environment Variables (`.env`)
+```env
+TMDB_API_KEY=your_tmdb_key
+GEMINI_API_KEY=your_gemini_key
+YOUTUBE_API_KEY=your_youtube_key
+SERPER_API_KEY=your_serper_key
+PORT=5000
 ```
 
-## Run
+## Scripts
+```powershell
+# Install dependencies
+npm install
 
-```bash
-python app.py
-```
+# Run frontend + backend together (hot reload)
+npm run dev
 
-Visit `http://127.0.0.1:5000`
+# Build React app for production
+npm run build
 
-## Project Structure
-
-```
-CineMantra/
-├── app.py              # Flask app factory
-├── config.py           # Configuration
-├── requirements.txt
-├── .env                # Environment variables
-├── routes/
-│   ├── home.py         # Home blueprint
-│   └── api.py          # API blueprint
-├── services/           # Business logic (future)
-├── database/           # DB models/queries (future)
-├── templates/
-│   ├── base.html       # Reusable layout
-│   └── index.html      # Homepage
-└── static/
-    ├── css/
-    └── js/
+# Start single production server (serves dist/ + /api/*)
+npm start
 ```

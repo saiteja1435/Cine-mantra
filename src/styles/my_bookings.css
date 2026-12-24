@@ -1,0 +1,19 @@
+.mb-page { max-width: 700px; margin: 80px auto 60px; padding: 0 1rem; }
+.mb-title { font-size: 1.5rem; font-weight: 700; color: var(--text); margin-bottom: 1.5rem; }
+.mb-card  { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 1.2rem;
+            margin-bottom: 1rem; display: flex; gap: 1rem; align-items: flex-start; }
+.mb-poster { width: 55px; height: 80px; object-fit: cover; border-radius: 6px; background: var(--bg-elevated); flex-shrink: 0; }
+.mb-info   { flex: 1; }
+.mb-movie  { font-weight: 700; color: var(--text); font-size: 1rem; margin-bottom: .3rem; }
+.mb-detail { font-size: .82rem; color: var(--text-muted); line-height: 1.6; }
+.mb-seats  { font-size: .82rem; color: var(--text); opacity: 0.85; margin-top: .3rem; }
+.mb-price  { font-weight: 700; color: #e50914; font-size: 1rem; }
+.mb-status { display: inline-block; padding: .2rem .6rem; border-radius: 20px; font-size: .72rem;
+             font-weight: 600; margin-top: .4rem; }
+.mb-status.confirmed  { background: rgba(76,175,80,.15); color: #4caf50; }
+.mb-status.cancelled  { background: rgba(229,9,20,.15);  color: #e50914; }
+.mb-cancel { background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: .35rem .8rem;
+             border-radius: 6px; font-size: .8rem; cursor: pointer; margin-top: .6rem; }
+.mb-cancel:hover { border-color: #e50914; color: #e50914; }
+.mb-empty  { text-align: center; color: var(--text-muted); padding: 3rem 0; }
+.mb-empty a { color: #e50914; text-decoration: none; }

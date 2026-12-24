@@ -1,4 +1,18 @@
+# Environment & Secrets
 .env
+.env.local
+.env.*.local
+
+# Node / Build
+node_modules/
+dist/
+*.log
+
+# SQLite temp files
+*.db-shm
+*.db-wal
+
+# Legacy Python / OS
 __pycache__/
 *.pyc
 *.pyo

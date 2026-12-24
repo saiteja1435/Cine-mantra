@@ -102,3 +102,25 @@ def webseries_page():
 @home_bp.route("/webseries/<int:tv_id>")
 def webseries_detail(tv_id):
     return render_template("webseries_detail.html", tv_id=tv_id)
+
+
+@home_bp.route("/webseries_detail/<int:tv_id>")
+def webseries_detail_alias(tv_id):
+    return render_template("webseries_detail.html", tv_id=tv_id)
+
+
+@home_bp.route("/book/<int:movie_id>")
+def booking_page(movie_id):
+    og = {}
+    try:
+        d = getMovieDetails(movie_id) or {}
+        og["title"]  = d.get("title") or "Book Tickets"
+        og["poster"] = d.get("poster_url") or ""
+    except Exception:
+        pass
+    return render_template("booking.html", movie_id=movie_id, og=og)
+
+
+@home_bp.route("/my-bookings")
+def my_bookings_page():
+    return render_template("my_bookings.html")

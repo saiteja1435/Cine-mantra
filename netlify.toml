@@ -1,0 +1,15 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Replace YOUR_RENDER_URL with your deployed backend URL if hosting frontend on Netlify
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://YOUR_RENDER_URL.onrender.com/api/:splat"
+#   status = 200
+#   force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

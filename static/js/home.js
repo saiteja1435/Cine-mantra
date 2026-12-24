@@ -222,8 +222,8 @@
 
         card.innerHTML = `
             <div class="card-poster">
-                <img class="lazy" data-src="${posterSrc}" alt="${title}"
-                     onerror="this.src='${Utils.PLACEHOLDER}'">
+                <img src="${posterSrc}" alt="${title}"
+                     onerror="this.src='/static/images/placeholder.svg'" loading="lazy">
                 <div class="card-overlay">
                     <button class="card-play-btn" aria-label="Play">
                         <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -238,10 +238,12 @@
                         <button aria-label="More info">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
                         </button>
+                        <button class="card-compare-btn" aria-label="Compare" title="Compare">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                        </button>
                     </div>
                 </div>
-                <span class="rating-badge">${STAR_SVG} ${rating}</span>
-                <span class="ott-card-badge"></span>
+                <span class="ott-top-badge" style="display:none"></span>
                 ${reason ? `<span class="reason-badge">${reason}</span>` : ''}
             </div>
             <div class="card-info">
@@ -249,7 +251,9 @@
                 <p class="card-genre">${genres.join(' • ') || 'Cinema'} • ${year}</p>
             </div>`;
 
-        Utils.lazyLoad(card.querySelector('img'));
+        // Mark as loaded immediately (src is set directly, not lazy)
+        const img = card.querySelector('img');
+        img.classList.add('loaded');
 
         card.addEventListener('click', () => {
             window.trackGenres?.(movie.genre_ids || []);
@@ -258,6 +262,11 @@
         });
         card.querySelectorAll('.card-overlay button').forEach(btn => {
             btn.addEventListener('click', e => e.stopPropagation());
+        });
+
+        card.querySelector('.card-compare-btn')?.addEventListener('click', e => {
+            e.stopPropagation();
+            window.CineCompare?.pick(movie);
         });
 
         return card;
@@ -315,11 +324,12 @@
             if (!data.ok) return;
             rowEl.querySelectorAll('.movie-card').forEach(card => {
                 const p = data.providers[card.dataset.movieId];
-                const badge = card.querySelector('.ott-card-badge');
+                const badge = card.querySelector('.ott-top-badge');
                 if (!badge) return;
-                if (p && p.logo) {
-                    badge.innerHTML = `<img src="${p.logo}" alt="${p.name}" title="${p.name}">`;
-                    badge.style.display = '';
+                if (p) {
+                    const logoHtml = p.logo ? `<img src="${p.logo}" alt="${p.name}" onerror="this.style.display='none'">` : '';
+                    badge.innerHTML = `${logoHtml}<span class="ott-top-badge-text">${p.name}</span>`;
+                    badge.style.display = 'flex';
                 } else {
                     badge.style.display = 'none';
                 }
@@ -500,21 +510,20 @@
         card.dataset.movieId = movieId;
         card.innerHTML = `
             <div class="card-poster">
-                <img class="lazy" data-src="${poster}" alt="${m.title}"
-                     onerror="this.src='${Utils.PLACEHOLDER}'">
+                <img src="${poster}" alt="${m.title}"
+                     onerror="this.src='${Utils.PLACEHOLDER}'" loading="lazy">
                 <div class="card-overlay">
                     <button class="card-play-btn" aria-label="Play">
                         <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                     </button>
                 </div>
-                <span class="rating-badge">${STAR_SVG} ${rating}</span>
                 ${m.favorite ? '<span class="reason-badge">\u2665 Favorite</span>' : (m.watched ? '<span class="reason-badge">\u2713 Watched</span>' : '')}
             </div>
             <div class="card-info">
                 <h3 class="card-title">${m.title}</h3>
                 <p class="card-genre">${year}</p>
             </div>`;
-        Utils.lazyLoad(card.querySelector('img'));
+        card.querySelector('img').classList.add('loaded');
         card.addEventListener('click', () => { window.location.href = '/movie/' + movieId; });
         card.querySelectorAll('.card-overlay button').forEach(btn => {
             btn.addEventListener('click', e => e.stopPropagation());
@@ -766,17 +775,20 @@
         initHero();
         loadBirthdays();
 
-        // Priority rows
-        loadRow('row-te-trending',   langApi('/api/movies/trending'));
-        loadRow('row-te-popular',    langApi('/api/movies/popular'));
+        // Priority rows — load immediately (above the fold)
+        await Promise.all([
+            loadRow('row-te-trending',   langApi('/api/movies/trending')),
+            loadRow('row-te-popular',    langApi('/api/movies/popular')),
+        ]);
+
+        // Second tier — load after priority rows finish
         loadRow('row-te-nowplaying', langApi('/api/movies/now-playing'));
         loadRow('row-te-upcoming',   langApi('/api/movies/upcoming'));
-
         loadDbRow('row-continue',  '/api/watchlist', m => !m.watched);
         loadDbRow('row-favorites', '/api/watchlist', m => !!m.favorite);
         loadDbRow('row-recent',    '/api/recent');
 
-        // Deferred rows
+        // Deferred rows — 800ms delay so priority rows render first
         setTimeout(() => {
             loadRow('row-te-toprated',     langApi('/api/movies/top-rated'));
             loadRow('row-te-ott-trending', '/api/ott/trending');
@@ -794,9 +806,9 @@
             loadRow('row-te-action',       langApi('/api/movies/genre/28'));
             loadRow('row-te-comedy',       langApi('/api/movies/genre/35'));
             loadDbRow('row-watchlist',     '/api/watchlist');
-        }, 400);
+        }, 800);
 
-        // Low-priority rows
+        // Low-priority rows — 2s delay
         setTimeout(() => {
             loadRow('row-te-family',       langApi('/api/movies/genre/10751'));
             loadRow('row-te-romance',      langApi('/api/movies/genre/10749'));
@@ -806,8 +818,7 @@
             loadRow('row-te-historical',   langApi('/api/movies/genre/36'));
             loadRow('row-te-mythological', langApi('/api/movies/genre/18'));
             loadRecommendedRow();
-            loadBirthdays();
-        }, 1200);
+        }, 2000);
     }
 
     /* ═══════════════════════════════════════════════════════════
@@ -816,39 +827,5 @@
     async function loadOTTTrending() {
         loadRow('row-te-ott-trending', '/api/ott/trending');
     }
-
-    /* ═══════════════════════════════════════════════════════════
-       ACTOR BIRTHDAY ALERTS
-    ═══════════════════════════════════════════════════════════ */
-    async function loadBirthdays() {
-        const section = document.getElementById('row-birthdays');
-        const strip   = document.getElementById('birthdayStrip');
-        if (!section || !strip) return;
-        try {
-            const data = await Utils.fetchJSON('/api/actors/birthdays-today');
-            const actors = data.ok ? (data.results || []) : [];
-            if (!actors.length) return;
-            section.style.display = '';
-            strip.innerHTML = '';
-            actors.forEach(a => {
-                const photo = a.profile_url || Utils.PLACEHOLDER;
-                const card  = document.createElement('div');
-                card.className = 'bday-card';
-                card.innerHTML = `
-                    <img src="${photo}" alt="${a.name}" onerror="this.src='${Utils.PLACEHOLDER}'">
-                    <div class="bday-info">
-                        <span class="bday-name">${a.name}</span>
-                        <span class="bday-tag">🎂 Birthday Today!</span>
-                    </div>`;
-                card.addEventListener('click', () => window.location.href = '/person/' + a.id);
-                strip.appendChild(card);
-            });
-            Toast.show(`🎂 ${actors.length} star${actors.length > 1 ? 's' : ''} celebrating birthday today!`, 'info');
-        } catch(e) {
-            console.error('[Birthdays]', e);
-        }
-    }
-
-    boot();
 
 })();

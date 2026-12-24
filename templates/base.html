@@ -8,6 +8,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CineMantra">
+    <link rel="apple-touch-icon" sizes="192x192" href="/static/images/icon-192.png">
+    <link rel="apple-touch-icon" sizes="512x512" href="/static/images/icon-512.png">
     <title>{% block title %}CineMantra{% endblock %}</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="apple-touch-icon" href="/static/images/icon-192.png">
@@ -19,6 +21,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/ai_chat.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/compare.css') }}">
     {% block head %}{% endblock %}
 </head>
 <body>
@@ -418,6 +421,7 @@
     <script type="module" src="{{ url_for('static', filename='js/auth.js') }}"></script>
     <script src="{{ url_for('static', filename='js/ai_chat.js') }}"></script>
     <script src="{{ url_for('static', filename='js/surprise.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/compare.js') }}"></script>
     <script>
     // Global lang selector — works on every page
     (function() {
@@ -454,12 +458,13 @@
           navigator.serviceWorker.register('/sw.js', { scope: '/' })
             .then(reg => {
               console.log('[SW] Registered, scope:', reg.scope);
-              // Tell new SW to activate immediately
+              reg.update(); // force check for new SW version
               reg.addEventListener('updatefound', () => {
                 const newSW = reg.installing;
                 newSW?.addEventListener('statechange', () => {
                   if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
                     newSW.postMessage({ type: 'SKIP_WAITING' });
+                    window.location.reload();
                   }
                 });
               });
