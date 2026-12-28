@@ -2,7 +2,7 @@ import { enrichMovie, tmdbFetch, getLangPopular, getTrendingMovies, searchPerson
 
 const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
 
-export async function callGemini({ contents, systemInstruction, temperature = 0.5, maxTokens = 500 }) {
+export async function callGemini({ contents, systemInstruction, temperature = 0.5, maxTokens = 500, timeoutMs = 12000 }) {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return null;
 
@@ -38,7 +38,7 @@ export async function callGemini({ contents, systemInstruction, temperature = 0.
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
@@ -271,6 +271,7 @@ Rules:
     contents: [{ role: 'user', parts: [{ text: plannerPrompt }] }],
     temperature: 0.1,
     maxTokens: 220,
+    timeoutMs: 5000,
   }).catch(() => null);
 
   const parsed = parseJsonSafe(raw);

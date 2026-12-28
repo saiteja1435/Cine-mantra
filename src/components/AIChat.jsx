@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { postJSON } from '../utils/api';
 import { LANG_LABELS, PLACEHOLDER, formatRating, formatYear } from '../utils/constants';
 import { GeminiIcon } from './Icons';
+
+const CHAT_STORAGE_KEY = 'cm_ai_chat_history';
+
+const INITIAL_BOT_MSG = {
+  role: 'bot',
+  text: "Hi! I'm **CineMantra AI** 🎬 Ask me anything naturally — English, Tenglish, or Hindi! (moods, OTT hits, *'RRR lanti movies'*, upcoming releases, or plot Q&A)",
+  movies: [],
+};
 
 function formatCardDate(raw) {
   if (!raw) return 'TBA';
@@ -18,44 +25,75 @@ function formatCardDate(raw) {
   return formatYear(raw);
 }
 
-function renderBoldText(text) {
-  const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, i) =>
-    part.startsWith('**') && part.endsWith('**') ? (
-      <strong key={i}>{part.slice(2, -2)}</strong>
-    ) : (
-      part
-    )
-  );
+// Render bold text AND proper line breaks / bullet lines cleanly
+function renderFormattedText(text) {
+  const lines = String(text || '').split(/\n+/);
+  return lines.map((line, li) => {
+    const trimmed = line.trim();
+    const isBullet = /^[-*•]\s+/.test(trimmed);
+    const content = isBullet ? trimmed.replace(/^[-*•]\s+/, '• ') : line;
+    const parts = content.split(/(\*\*[^*]+\*\*)/g);
+    const rendered = parts.map((part, i) =>
+      part.startsWith('**') && part.endsWith('**') ? (
+        <strong key={i}>{part.slice(2, -2)}</strong>
+      ) : (
+        part
+      )
+    );
+    return (
+      <span key={li} className={isBullet ? 'ai-msg-bullet' : 'ai-msg-line'}>
+        {rendered}
+      </span>
+    );
+  });
+}
+
+function loadSavedChat() {
+  try {
+    const raw = sessionStorage.getItem(CHAT_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch {
+    // ignore
+  }
+  return [INITIAL_BOT_MSG];
 }
 
 export default function AIChat() {
-  const { lang, showToast, syncWlEntry } = useApp();
+  const { lang, showToast, wlMap, toggleWatchlistCard } = useApp();
   const navigate = useNavigate();
   const langName = LANG_LABELS[lang] || 'Telugu';
   const suggestions = [
     'Upcoming high hype movies',
     `Naku bore kodthundhi manchi ${langName} comedy movie cheppu`,
-    `Netflix lo best thriller cheppu`,
+    'Netflix lo best thriller cheppu',
     'RRR lanti mass movies',
-    `Prabhas upcoming movies`,
+    'Prabhas upcoming movies',
   ];
 
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState([
-    {
-      role: 'bot',
-      text: "Hi! I'm **CineMantra AI** 🎬 Ask me anything naturally — English, Tenglish, or Hindi! (moods, OTT hits, *'RRR lanti movies'*, upcoming releases, or plot Q&A)",
-      movies: [],
-    },
-  ]);
-  const [showSuggestions, setShowSuggestions] = useState(true);
+  const [messages, setMessages] = useState(() => loadSavedChat());
+  const [showSuggestions, setShowSuggestions] = useState(() => loadSavedChat().length <= 1);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
-  const [savedIds, setSavedIds] = useState(() => new Set());
+  const [listening, setListening] = useState(false);
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const sendingRef = useRef(false);
+  const recognitionRef = useRef(null);
+
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-20)));
+    } catch {
+      // ignore storage quota
+    }
+  }, [messages]);
 
   useEffect(() => {
     if (open) {
@@ -68,32 +106,45 @@ export default function AIChat() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, typing]);
 
-  const handleQuickSave = async (e, mv) => {
-    e.stopPropagation();
-    const id = Number(mv.id);
-    if (!id || savedIds.has(id)) return;
+  const handleClearChat = () => {
+    if (typing) return;
+    setMessages([INITIAL_BOT_MSG]);
+    setShowSuggestions(true);
     try {
-      await postJSON('/api/watchlist/add', {
-        movie_id: id,
-        title: mv.title || mv.name || 'Untitled',
-        poster:
-          mv.poster_url ||
-          (mv.poster_path ? `/api/tmdb-img/w342${mv.poster_path}` : ''),
-        backdrop: mv.backdrop_path ? `/api/tmdb-img/w780${mv.backdrop_path}` : '',
-        rating: Number(mv.vote_average || 0),
-        release_date: mv.release_date || mv.first_air_date || '',
-      });
-      setSavedIds((prev) => new Set(prev).add(id));
-      syncWlEntry(id, { favorite: false, watched: false });
-      showToast(`Saved "${mv.title || mv.name}" to Watchlist`, 'success');
+      sessionStorage.removeItem(CHAT_STORAGE_KEY);
     } catch {
-      showToast('Could not save to Watchlist', 'error');
+      // ignore
     }
+    showToast('Chat cleared', 'info');
+  };
+
+  const handleVoiceInput = () => {
+    if (!speechSupported || typing) return;
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new SR();
+    rec.lang = lang === 'te' ? 'te-IN' : lang === 'hi' ? 'hi-IN' : lang === 'ta' ? 'ta-IN' : 'en-IN';
+    rec.interimResults = false;
+    recognitionRef.current = rec;
+    rec.onresult = (e) => {
+      const transcript = e.results[0][0].transcript.trim();
+      setListening(false);
+      if (transcript) sendMessage(transcript);
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    rec.start();
+    setListening(true);
   };
 
   const sendMessage = async (overrideText) => {
+    if (sendingRef.current || typing) return;
     const text = (overrideText ?? input).trim();
     if (!text) return;
+    sendingRef.current = true;
     setInput('');
     setShowSuggestions(false);
     const priorHistory = messages.slice(1).slice(-6).map((m) => ({ role: m.role, text: m.text }));
@@ -111,7 +162,6 @@ export default function AIChat() {
         }),
       });
       const data = await res.json();
-      setTyping(false);
       if (data.ok) {
         setMessages((prev) => [
           ...prev,
@@ -124,11 +174,13 @@ export default function AIChat() {
         ]);
       }
     } catch {
-      setTyping(false);
       setMessages((prev) => [
         ...prev,
         { role: 'bot', text: 'Connection error. Please try again.', movies: [] },
       ]);
+    } finally {
+      setTyping(false);
+      sendingRef.current = false;
     }
   };
 
@@ -169,6 +221,21 @@ export default function AIChat() {
             </div>
             <div className="ai-header-status">Online · Natural Chat</div>
           </div>
+          <button
+            type="button"
+            className="ai-clear-btn"
+            title="Clear chat"
+            aria-label="Clear chat"
+            onClick={handleClearChat}
+            disabled={typing}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14H6L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+            </svg>
+          </button>
         </div>
 
         <div className="ai-messages">
@@ -176,13 +243,13 @@ export default function AIChat() {
             <div key={idx} className={`ai-msg ${m.role}`}>
               <div className="ai-msg-avatar">{m.role === 'user' ? 'U' : <GeminiIcon size={12} />}</div>
               <div className="ai-msg-bubble">
-                {renderBoldText(m.text)}
+                {renderFormattedText(m.text)}
                 {m.movies?.length > 0 && (
                   <div className="ai-movie-cards">
                     {m.movies.map((mv) => {
                       const isTV = mv.media_type === 'tv' || (!mv.title && mv.name);
                       const title = mv.title || mv.name || 'Untitled';
-                      const isSaved = savedIds.has(Number(mv.id));
+                      const isSaved = Boolean(wlMap?.has(Number(mv.id)));
                       const poster =
                         mv.poster_url ||
                         (mv.poster_path ? `/api/tmdb-img/w185${mv.poster_path}` : PLACEHOLDER);
@@ -206,6 +273,8 @@ export default function AIChat() {
                           <img
                             src={poster}
                             alt={title}
+                            loading="lazy"
+                            decoding="async"
                             onError={(e) => {
                               if (e.currentTarget.dataset.fallback) return;
                               e.currentTarget.dataset.fallback = '1';
@@ -222,9 +291,12 @@ export default function AIChat() {
                           <button
                             type="button"
                             className={`ai-movie-save-btn${isSaved ? ' saved' : ''}`}
-                            title={isSaved ? 'Saved to Watchlist' : 'Add to Watchlist'}
-                            aria-label={isSaved ? 'Saved' : 'Add to Watchlist'}
-                            onClick={(e) => handleQuickSave(e, mv)}
+                            title={isSaved ? 'Remove from Watchlist' : 'Add to Watchlist'}
+                            aria-label={isSaved ? 'Remove from Watchlist' : 'Add to Watchlist'}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleWatchlistCard(mv);
+                            }}
                           >
                             {isSaved ? '✓' : '+'}
                           </button>
@@ -264,13 +336,30 @@ export default function AIChat() {
           <input
             ref={inputRef}
             type="text"
-            placeholder="Ask in English, Tenglish, or Hindi..."
+            placeholder={listening ? 'Listening...' : 'Ask in English, Tenglish, or Hindi...'}
             autoComplete="off"
             value={input}
+            disabled={typing}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
           />
-          <button className="ai-send-btn" onClick={() => sendMessage()}>
+          {speechSupported && (
+            <button
+              type="button"
+              className={`ai-mic-btn${listening ? ' listening' : ''}`}
+              title="Voice message"
+              aria-label="Voice message"
+              disabled={typing}
+              onClick={handleVoiceInput}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                <rect x="9" y="2" width="6" height="11" rx="3" />
+                <path d="M19 10a7 7 0 0 1-14 0" />
+                <line x1="12" y1="17" x2="12" y2="21" />
+              </svg>
+            </button>
+          )}
+          <button className="ai-send-btn" disabled={typing || !input.trim()} onClick={() => sendMessage()}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <line x1="22" y1="2" x2="11" y2="13" />
               <polygon points="22 2 15 22 11 13 2 9 22 2" />

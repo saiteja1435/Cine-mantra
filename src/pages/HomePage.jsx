@@ -132,8 +132,8 @@ export default function HomePage() {
       }
     });
 
-    // Top 10 Movies Today (selected language popular)
-    loadRow('top-10', withLang('/api/movies/popular', lang), true, 10);
+    // Top 10 Movies Today (strictly latest trending in selected language — no old movies!)
+    loadRow('top-10', withLang('/api/movies/trending', lang), true, 10);
     loadRow('te-trending', withLang('/api/movies/trending', lang), true);
     loadRow('te-toprated', withLang('/api/movies/top-rated', lang), true);
 
@@ -143,7 +143,6 @@ export default function HomePage() {
       loadRow('te-upcoming', withLang('/api/movies/upcoming', lang), true);
       loadRow('te-ott-trending', withLang('/api/ott/trending', lang), true);
       loadRow('te-webseries', withLang('/api/movies/web-series', lang));
-      loadRow('te-classics', withLang('/api/movies/classics', lang));
     }, 250);
 
     const t2 = setTimeout(() => {
@@ -364,13 +363,6 @@ export default function HomePage() {
           title={`${L} Family`}
           movies={rows['te-family'] || []}
           loading={loadingMap['te-family'] !== false && !rows['te-family']}
-        />
-
-        <HorizontalRow
-          id="row-te-classics"
-          title={`Classic ${L} Movies`}
-          movies={rows['te-classics'] || []}
-          loading={loadingMap['te-classics'] !== false && !rows['te-classics']}
         />
 
         <HorizontalRow

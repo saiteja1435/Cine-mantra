@@ -127,36 +127,54 @@ export const searchMulti = async (q) => {
     .map(enrichMovie);
 };
 
-export async function getTrendingNow(lang = 'te') {
-  const today = new Date();
-  const firstThis = new Date(today.getFullYear(), today.getMonth(), 1);
-  const lastMonthEnd = new Date(firstThis.getTime() - 86400000);
-  const lastMonthStart = new Date(lastMonthEnd.getFullYear(), lastMonthEnd.getMonth(), 1);
-  const items = await discover(
-    lang,
-    {
-      'primary_release_date.gte': isoDate(lastMonthStart),
-      'primary_release_date.lte': isoDate(today),
-      sort_by: 'popularity.desc',
-    },
-    2
-  );
-  if (items.length >= 6) return items;
-  return discover(lang, { sort_by: 'popularity.desc' }, 1);
+const daysAgo = (n) => isoDate(new Date(Date.now() - n * 86400000));
+
+async function discoverRecent(lang, extra = {}, windows = [90, 180, 365], isTV = false, minCount = 10) {
+  const todayStr = isoDate(new Date());
+  const dateKey = isTV ? 'first_air_date' : 'primary_release_date';
+  for (const w of windows) {
+    const items = await discover(
+      lang,
+      {
+        [`${dateKey}.gte`]: daysAgo(w),
+        [`${dateKey}.lte`]: todayStr,
+        sort_by: 'popularity.desc',
+        ...extra,
+      },
+      2,
+      isTV
+    );
+    if (items.length >= minCount) return items;
+  }
+  return discover(lang, { [`${dateKey}.lte`]: todayStr, sort_by: 'popularity.desc', ...extra }, 1, isTV);
 }
 
-export const getLangPopular = (lang) => discover(lang, {}, 1);
-export const getLangTopRated = (lang) =>
-  discover(lang, { sort_by: 'vote_average.desc', 'vote_count.gte': '100' }, 1);
+export async function getTrendingNow(lang = 'te') {
+  return discoverRecent(lang, {}, [90, 180, 365], false, 10);
+}
+
+export const getLangPopular = (lang) =>
+  discoverRecent(lang, {}, [365, 730], false, 10);
+
+export async function getLangTopRated(lang) {
+  const recent = await discoverRecent(
+    lang,
+    { sort_by: 'vote_average.desc', 'vote_count.gte': '25' },
+    [1095, 1825],
+    false,
+    8
+  );
+  if (recent.length >= 8) return recent;
+  return discover(lang, { sort_by: 'vote_average.desc', 'vote_count.gte': '80' }, 1);
+}
 
 export function getLangNowPlaying(lang) {
-  const today = new Date();
-  const from = new Date(today.getTime() - 10 * 86400000);
+  const todayStr = isoDate(new Date());
   return discover(
     lang,
     {
-      'primary_release_date.gte': isoDate(from),
-      'primary_release_date.lte': isoDate(today),
+      'primary_release_date.gte': daysAgo(45),
+      'primary_release_date.lte': todayStr,
       sort_by: 'popularity.desc',
     },
     1
@@ -165,7 +183,7 @@ export function getLangNowPlaying(lang) {
 
 export function getLangUpcoming(lang) {
   const tomorrow = new Date(Date.now() + 86400000);
-  const far = new Date(Date.now() + 90 * 86400000);
+  const far = new Date(Date.now() + 120 * 86400000);
   return discover(
     lang,
     {
@@ -177,15 +195,18 @@ export function getLangUpcoming(lang) {
   );
 }
 
-export const getLangWebSeries = (lang) => discover(lang, {}, 1, true);
+export const getLangWebSeries = (lang) =>
+  discoverRecent(lang, {}, [730, 1460], true, 8);
+
 export const getLangClassics = (lang) =>
   discover(
     lang,
     { 'primary_release_date.lte': '2000-12-31', sort_by: 'vote_average.desc', 'vote_count.gte': '50' },
     1
   );
+
 export const getLangByGenre = (lang, genreId) =>
-  discover(lang, { with_genres: String(genreId) }, 1);
+  discoverRecent(lang, { with_genres: String(genreId) }, [730, 1460], false, 8);
 
 export const getLangWsTopRated = (lang = 'te') =>
   discover(lang, { sort_by: 'vote_average.desc', 'vote_count.gte': '20' }, 1, true);
@@ -202,7 +223,9 @@ export const getTeluguWsNew = () => getLangWsNew('te');
 export const getTeluguWsByGenre = (genreId) => getLangWsByGenre('te', genreId);
 
 export async function getOTTTrending(lang = 'te') {
-  const providers = [8, 119, 122, 237, 220];
+  const todayStr = isoDate(new Date());
+  const minDate = daysAgo(540);
+  const providers = [8, 119, 122, 237, 220, 532];
   const seen = new Set();
   const out = [];
   for (const pid of providers) {
@@ -210,6 +233,8 @@ export async function getOTTTrending(lang = 'te') {
       const items = await discover(lang, {
         with_watch_providers: String(pid),
         watch_region: 'IN',
+        'primary_release_date.gte': minDate,
+        'primary_release_date.lte': todayStr,
         sort_by: 'popularity.desc',
       });
       for (const m of items) {
@@ -222,9 +247,16 @@ export async function getOTTTrending(lang = 'te') {
       // ignore
     }
   }
-  return out.length
-    ? out.slice(0, 30)
-    : discover(lang, { with_watch_monetization_types: 'flatrate', watch_region: 'IN' });
+  if (out.length >= 6) {
+    return out.sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 30);
+  }
+  return discoverRecent(
+    lang,
+    { with_watch_monetization_types: 'flatrate', watch_region: 'IN' },
+    [730, 1460],
+    false,
+    8
+  );
 }
 
 export function getLangCalendar(lang, year, month) {
