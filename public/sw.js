@@ -1,6 +1,7 @@
-const STATIC_V = 'cm-react-static-v3';
+const STATIC_V = 'cm-react-static-v4';
 const API_V = 'cm-react-api-v1';
-const IMG_V = 'cm-react-img-v1';
+const IMG_V = 'cm-react-img-v2';
+const MAX_IMG_CACHE = 260;
 const ALL_CACHES = [STATIC_V, API_V, IMG_V];
 
 const SHELL = [
@@ -47,9 +48,9 @@ self.addEventListener('fetch', (e) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // TMDB image proxy — network only
+  // TMDB image proxy — CACHE FIRST for instant repeat poster loads!
   if (url.pathname.startsWith('/api/tmdb-img/')) {
-    e.respondWith(fetch(req));
+    e.respondWith(cacheFirst(req, IMG_V, MAX_IMG_CACHE));
     return;
   }
 
@@ -87,14 +88,24 @@ self.addEventListener('fetch', (e) => {
   }
 });
 
-async function cacheFirst(req, cacheName) {
+async function cacheFirst(req, cacheName, maxEntries = 0) {
   const cached = await caches.match(req);
   if (cached) return cached;
   try {
     const res = await fetch(req);
     if (res.ok) {
       const c = await caches.open(cacheName);
-      c.put(req, res.clone());
+      await c.put(req, res.clone());
+      if (maxEntries > 0) {
+        c.keys().then((keys) => {
+          if (keys.length > maxEntries) {
+            const overflow = keys.length - maxEntries;
+            for (let i = 0; i < overflow; i++) {
+              c.delete(keys[i]);
+            }
+          }
+        }).catch(() => {});
+      }
     }
     return res;
   } catch {

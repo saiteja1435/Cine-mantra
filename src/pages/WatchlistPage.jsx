@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useApp } from '../context/AppContext';
 import { fetchJSON, postJSON } from '../utils/api';
-import { PLACEHOLDER, formatYear } from '../utils/constants';
+import { LANG_LABELS, PLACEHOLDER, formatYear } from '../utils/constants';
 import { HeartIcon, PlayIcon, StarIcon } from '../components/Icons';
 
-const REC_CATEGORIES = [
-  { key: 'because_you_liked', label: '🎬 Because You Liked...' },
-  { key: 'hidden_gems', label: '💎 Hidden Gems' },
-  { key: 'underrated_telugu', label: '🌟 Underrated Telugu Movies' },
-  { key: 'trending_for_you', label: '🔥 Trending For You' },
-  { key: 'weekend_picks', label: '🍿 Weekend Picks' },
-];
+function getRecCategories(lang) {
+  const langName = LANG_LABELS[lang] || 'Telugu';
+  return [
+    { key: 'because_you_liked', label: '🎬 Because You Liked...' },
+    { key: 'hidden_gems', label: '💎 Hidden Gems' },
+    { key: 'underrated_telugu', label: `🌟 Top ${langName} Picks` },
+    { key: 'trending_for_you', label: '🔥 Trending For You' },
+    { key: 'weekend_picks', label: '🍿 Weekend Picks' },
+  ];
+}
 
 export default function WatchlistPage() {
   const { uid } = useAuth();
+  const { lang } = useApp();
+  const REC_CATEGORIES = useMemo(() => getRecCategories(lang), [lang]);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab');
@@ -66,14 +72,14 @@ export default function WatchlistPage() {
   const loadRecs = useCallback(async () => {
     setRecsLoading(true);
     try {
-      const data = await fetchJSON('/api/watchlist/recommendations');
+      const data = await fetchJSON(`/api/watchlist/recommendations?lang=${encodeURIComponent(lang)}`);
       setRecs(data.ok && data.result ? data.result : null);
     } catch {
       setRecs(null);
     } finally {
       setRecsLoading(false);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     let cancelled = false;

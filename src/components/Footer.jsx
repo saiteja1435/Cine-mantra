@@ -26,11 +26,11 @@ export default function Footer() {
             <Link to="/watchlist?tab=watching">History</Link>
           </div>
           <div className="footer-col">
-            <h4>Company</h4>
-            <a href="#about" onClick={(e) => e.preventDefault()}>About</a>
-            <a href="#contact" onClick={(e) => e.preventDefault()}>Contact</a>
-            <a href="#support" onClick={(e) => e.preventDefault()}>Support</a>
-            <a href="#privacy" onClick={(e) => e.preventDefault()}>Privacy</a>
+            <h4>Discover</h4>
+            <Link to="/ott">OTT Trending</Link>
+            <Link to="/celebrities">Celebrities</Link>
+            <Link to="/calendar">Release Calendar</Link>
+            <Link to="/search">Search</Link>
           </div>
         </div>
       </div>

@@ -48,7 +48,7 @@ export default function WebSeriesDetailPage() {
   const { tvId } = useParams();
   const numericId = parseInt(tvId, 10);
   const navigate = useNavigate();
-  const { showToast } = useApp();
+  const { showToast, syncWlEntry } = useApp();
   const { uid } = useAuth();
 
   const [details, setDetails] = useState(null);
@@ -133,6 +133,8 @@ export default function WebSeriesDetailPage() {
     backdrop: details?.backdrop_url || '',
     rating: details?.vote_average || 0,
     release_date: details?.first_air_date || '',
+    genres: (details?.genres || []).map((g) => g.name).filter(Boolean).join(','),
+    language: details?.original_language || '',
   });
 
   const handleToggleWatchlist = async () => {
@@ -140,10 +142,12 @@ export default function WebSeriesDetailPage() {
       if (wlItem) {
         await postJSON('/api/watchlist/remove', { movie_id: numericId });
         setWlItem(null);
+        syncWlEntry(numericId, null);
         showToast('Removed from Watchlist', 'info');
       } else {
         const res = await postJSON('/api/watchlist/add', payload());
         setWlItem(res.item || null);
+        syncWlEntry(numericId, res.item || { favorite: false, watched: false });
         showToast('Added to Watchlist', 'success');
       }
     } catch {
@@ -155,6 +159,7 @@ export default function WebSeriesDetailPage() {
     try {
       const res = await postJSON('/api/watchlist/favorite', payload());
       setWlItem(res.item || null);
+      syncWlEntry(numericId, res.item || { favorite: Boolean(res.favorite), watched: false });
       showToast(
         res.favorite ? '♥ Added to Favorites' : 'Removed from Favorites',
         res.favorite ? 'success' : 'info'

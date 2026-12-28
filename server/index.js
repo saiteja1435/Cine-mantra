@@ -150,14 +150,14 @@ app.get('/api/tmdb-img/*', async (req, res) => {
   const hit = IMG_CACHE.get(imgPath);
   if (hit && Date.now() - hit.ts < IMG_CACHE_TTL) {
     res.setHeader('Content-Type', hit.contentType);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400, immutable');
     return res.send(hit.buf);
   }
 
   const url = `https://image.tmdb.org/t/p/${imgPath}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      const r = await fetch(url, { signal: AbortSignal.timeout(6500) });
       if (r.ok) {
         const contentType = r.headers.get('content-type') || 'image/jpeg';
         const buf = Buffer.from(await r.arrayBuffer());
@@ -168,7 +168,7 @@ app.get('/api/tmdb-img/*', async (req, res) => {
           }
           IMG_CACHE.set(imgPath, { buf, contentType, ts: Date.now() });
           res.setHeader('Content-Type', contentType);
-          res.setHeader('Cache-Control', 'public, max-age=86400');
+          res.setHeader('Cache-Control', 'public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400, immutable');
           return res.send(buf);
         }
       }
@@ -1024,11 +1024,10 @@ app.get('/api/watchlist/summary', async (req, res) => {
 });
 
 app.get('/api/watchlist/recommendations', async (req, res) => {
-  const items = wlGetAll(getUid(req));
-  if (!items.length) return res.json({ ok: false, result: null });
+  const lang = getLang(req);
   const [trending, topRated] = await Promise.all([
-    getTrendingMovies().catch(() => []),
-    getLangTopRated('te').catch(() => []),
+    getTrendingNow(lang).catch(() => []),
+    getLangTopRated(lang).catch(() => []),
   ]);
   const mapMovie = (m, reason) => ({
     movie_id: m.id,
@@ -1041,6 +1040,7 @@ app.get('/api/watchlist/recommendations', async (req, res) => {
     ok: true,
     result: {
       because_you_liked: topRated.slice(0, 8).map((m) => mapMovie(m, 'Matches your taste')),
+      underrated_telugu: topRated.slice(4, 12).map((m) => mapMovie(m, 'Critically acclaimed pick')),
       trending_for_you: trending.slice(0, 8).map((m) => mapMovie(m, 'Trending right now')),
       weekend_picks: topRated.slice(8, 16).map((m) => mapMovie(m, 'Great weekend watch')),
     },

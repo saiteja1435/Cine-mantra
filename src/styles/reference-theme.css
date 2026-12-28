@@ -772,6 +772,16 @@ body {
   background: var(--primary);
   border-color: var(--primary);
 }
+.ref-card-actions button.active-wl {
+  background: #10b981;
+  border-color: #10b981;
+  color: #fff;
+}
+.ref-card-actions button.active-fav {
+  background: #ff1744;
+  border-color: #ff1744;
+  color: #fff;
+}
 .ref-card-info {
   padding: 0.62rem 0.15rem 0;
 }

@@ -30,7 +30,7 @@ function renderBoldText(text) {
 }
 
 export default function AIChat() {
-  const { lang, showToast } = useApp();
+  const { lang, showToast, syncWlEntry } = useApp();
   const navigate = useNavigate();
   const langName = LANG_LABELS[lang] || 'Telugu';
   const suggestions = [
@@ -84,6 +84,7 @@ export default function AIChat() {
         release_date: mv.release_date || mv.first_air_date || '',
       });
       setSavedIds((prev) => new Set(prev).add(id));
+      syncWlEntry(id, { favorite: false, watched: false });
       showToast(`Saved "${mv.title || mv.name}" to Watchlist`, 'success');
     } catch {
       showToast('Could not save to Watchlist', 'error');

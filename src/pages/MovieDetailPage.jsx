@@ -70,7 +70,7 @@ export default function MovieDetailPage() {
   const { movieId } = useParams();
   const numericId = parseInt(movieId, 10);
   const navigate = useNavigate();
-  const { showToast, openAuthModal } = useApp();
+  const { showToast, openAuthModal, syncWlEntry } = useApp();
   const { uid, displayName, isLoggedIn } = useAuth();
 
   const [details, setDetails] = useState(null);
@@ -318,6 +318,8 @@ export default function MovieDetailPage() {
     backdrop: details?.backdrop_url || '',
     rating: details?.vote_average || 0,
     release_date: details?.release_date || '',
+    genres: (details?.genres || []).map((g) => g.name).filter(Boolean).join(','),
+    language: details?.original_language || '',
   });
 
   const handleToggleWatchlist = async () => {
@@ -325,10 +327,12 @@ export default function MovieDetailPage() {
       if (wlItem) {
         await postJSON('/api/watchlist/remove', { movie_id: numericId });
         setWlItem(null);
+        syncWlEntry(numericId, null);
         showToast('Removed from Watchlist', 'info');
       } else {
         const res = await postJSON('/api/watchlist/add', moviePayload());
         setWlItem(res.item || null);
+        syncWlEntry(numericId, res.item || { favorite: false, watched: false });
         showToast('Added to Watchlist', 'success');
       }
     } catch {
@@ -340,6 +344,7 @@ export default function MovieDetailPage() {
     try {
       const res = await postJSON('/api/watchlist/favorite', moviePayload());
       setWlItem(res.item || null);
+      syncWlEntry(numericId, res.item || { favorite: Boolean(res.favorite), watched: false });
       showToast(
         res.favorite ? '♥ Added to Favorites' : 'Removed from Favorites',
         res.favorite ? 'success' : 'info'

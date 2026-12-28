@@ -51,9 +51,12 @@ export default function MovieCard({
   rank = null,
 }) {
   const navigate = useNavigate();
-  const { pickCompareMovie } = useApp();
+  const { pickCompareMovie, wlMap, toggleWatchlistCard, toggleFavoriteCard } = useApp();
 
   const id = isDbItem ? movie.movie_id : movie.id;
+  const wlEntry = wlMap?.get(Number(id));
+  const inWatchlist = Boolean(wlEntry);
+  const isFav = Boolean(wlEntry?.favorite);
   const title = movie.title || movie.name || 'Untitled';
   const posterSrc = posterURL(movie);
   const year = formatYear(movie.release_date || movie.first_air_date);
@@ -82,7 +85,9 @@ export default function MovieCard({
         <img
           src={posterSrc}
           alt={title}
-          loading="lazy"
+          loading={rank && rank <= 5 ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={rank && rank <= 3 ? 'high' : 'auto'}
           onError={(e) => {
             if (e.currentTarget.dataset.fallback) return;
             e.currentTarget.dataset.fallback = '1';
@@ -116,11 +121,27 @@ export default function MovieCard({
           </button>
           {!isDbItem && (
             <div className="ref-card-actions">
-              <button aria-label="Watchlist" onClick={(e) => e.stopPropagation()}>
-                <PlusIcon size={14} />
+              <button
+                className={inWatchlist ? 'active-wl' : ''}
+                aria-label={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}
+                title={inWatchlist ? 'In Watchlist' : 'Add to Watchlist'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleWatchlistCard(movie);
+                }}
+              >
+                {inWatchlist ? <span style={{ fontSize: '0.8rem', fontWeight: 900 }}>✓</span> : <PlusIcon size={14} />}
               </button>
-              <button aria-label="Favorite" onClick={(e) => e.stopPropagation()}>
-                <HeartIcon size={14} />
+              <button
+                className={isFav ? 'active-fav' : ''}
+                aria-label={isFav ? 'Remove from Favorites' : 'Add to Favorites'}
+                title={isFav ? 'Favorited' : 'Add to Favorites'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFavoriteCard(movie);
+                }}
+              >
+                <HeartIcon size={14} filled={isFav} />
               </button>
               {showCompare && !isTV && (
                 <button
