@@ -743,8 +743,112 @@ app.post('/api/movie/compare', async (req, res) => {
   });
   const s1 = slim(m1);
   const s2 = slim(m2);
-  const ai = await aiCompareMovies(s1, s2);
-  res.json({ ok: true, movie1: s1, movie2: s2, ai });
+
+  // ── Personalized Taste & Mood Match Scoring ────────────────
+  const MOOD_GENRE_MAP = {
+    action: ['Action', 'Adventure', 'War', 'Science Fiction'],
+    romance: ['Romance', 'Drama', 'Music'],
+    comedy: ['Comedy', 'Family', 'Animation'],
+    thriller: ['Thriller', 'Mystery', 'Crime', 'Horror'],
+    drama: ['Drama', 'History', 'Romance'],
+    family: ['Family', 'Comedy', 'Adventure', 'Animation'],
+  };
+
+  const mood = String(req.body?.mood || 'auto').toLowerCase();
+  const userGenres = Array.isArray(req.body?.user_genres)
+    ? req.body.user_genres
+        .filter((g) => g && g.name && Number(g.weight) > 0)
+        .slice(0, 8)
+    : [];
+
+  const tasteWeights = new Map();
+  let maxTaste = 0;
+  for (const g of userGenres) {
+    const key = String(g.name).trim().toLowerCase();
+    const w = Number(g.weight) || 0;
+    tasteWeights.set(key, w);
+    if (w > maxTaste) maxTaste = w;
+  }
+  const moodGenres = new Set((MOOD_GENRE_MAP[mood] || []).map((g) => g.toLowerCase()));
+
+  const scoreMovie = (m) => {
+    const mGenres = (m.genres || []).map((g) => g.toLowerCase());
+    // 1. User taste score (0..60)
+    let tasteHits = 0;
+    const matchedTaste = [];
+    for (const g of mGenres) {
+      if (tasteWeights.has(g)) {
+        tasteHits += tasteWeights.get(g);
+        matchedTaste.push(g[0].toUpperCase() + g.slice(1));
+      }
+    }
+    const tasteScore = maxTaste > 0 ? Math.min(60, (tasteHits / (maxTaste * 1.4)) * 60) : 25;
+
+    // 2. Mood match score (0..25)
+    let moodHits = 0;
+    for (const g of mGenres) {
+      if (moodGenres.has(g)) moodHits += 1;
+    }
+    const moodScore = moodGenres.size > 0 ? Math.min(25, moodHits * 13) : 12;
+
+    // 3. Rating / quality tie-breaker (0..15)
+    const ratingScore = Math.min(15, ((Number(m.vote_average) || 5) / 10) * 15);
+
+    return {
+      score: Math.round(Math.min(99, Math.max(20, tasteScore + moodScore + ratingScore))),
+      matchedTaste,
+      moodHits,
+    };
+  };
+
+  const sc1 = scoreMovie(s1);
+  const sc2 = scoreMovie(s2);
+  let pickIndex = -1;
+  if (sc1.score > sc2.score) pickIndex = 0;
+  else if (sc2.score > sc1.score) pickIndex = 1;
+  else pickIndex = (s1.vote_average || 0) >= (s2.vote_average || 0) ? 0 : 1;
+
+  const winner = pickIndex === 0 ? s1 : s2;
+  const winnerStats = pickIndex === 0 ? sc1 : sc2;
+
+  let pickReason = '';
+  if (mood !== 'auto' && winnerStats.moodHits > 0 && winnerStats.matchedTaste.length > 0) {
+    pickReason = `Matches your ${mood} mood & watched genres (${winnerStats.matchedTaste.slice(0, 2).join(', ')})`;
+  } else if (winnerStats.matchedTaste.length > 0) {
+    pickReason = `Matches your most-watched genres: ${winnerStats.matchedTaste.slice(0, 3).join(', ')}`;
+  } else if (mood !== 'auto' && winnerStats.moodHits > 0) {
+    pickReason = `Best fit for your ${mood} mood right now`;
+  } else {
+    pickReason = `Higher overall rating & audience appeal (${(winner.vote_average || 0).toFixed(1)}/10)`;
+  }
+
+  const aiRaw = await aiCompareMovies(s1, s2, {
+    mood,
+    userGenres,
+    recommendedTitle: winner.title,
+  });
+
+  const ai = aiRaw || {
+    analysis: `${winner.title} fits your vibe best right now. ${pickReason}.`,
+    verdict: `${winner.title} — ${pickReason}!`,
+  };
+
+  res.json({
+    ok: true,
+    movie1: s1,
+    movie2: s2,
+    ai,
+    personal_pick: {
+      winner_index: pickIndex,
+      winner_id: winner.id,
+      winner_title: winner.title,
+      match1: sc1.score,
+      match2: sc2.score,
+      reason: pickReason,
+      matched_genres: winnerStats.matchedTaste,
+      mood,
+    },
+  });
 });
 
 app.get('/api/recommend/personalized', async (_req, res) => {

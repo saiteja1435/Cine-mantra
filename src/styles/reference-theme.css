@@ -1286,6 +1286,331 @@ body {
   color: #fbbf24;
   font-weight: 600;
 }
+.ai-movie-card-info {
+  flex: 1;
+}
+.ai-movie-save-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, transform 0.15s;
+}
+.ai-movie-save-btn:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  transform: scale(1.08);
+}
+.ai-movie-save-btn.saved {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: #10b981;
+  color: #6ee7b7;
+}
+
+/* =====================================================================
+   WALLPAPERS & GALLERY (16:9 Desktop & 9:16 Mobile)
+   ===================================================================== */
+.wp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.wp-ratio-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+}
+.wp-ratio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.wp-ratio-btn:hover {
+  color: var(--text);
+}
+.wp-ratio-btn.active {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(255, 23, 68, 0.35);
+}
+.wp-grid {
+  display: grid;
+  gap: 0.9rem;
+}
+.wp-grid.is-landscape {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.wp-grid.is-portrait {
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+}
+.wp-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.wp-grid.is-landscape .wp-card {
+  aspect-ratio: 16 / 9;
+}
+.wp-grid.is-portrait .wp-card {
+  aspect-ratio: 9 / 16;
+}
+.wp-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--primary);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
+}
+.wp-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wp-ratio-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(9, 11, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  backdrop-filter: blur(6px);
+}
+.wp-dl-btn {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.36rem 0.62rem;
+  border-radius: 999px;
+  background: rgba(229, 9, 20, 0.92);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.wp-dl-btn:hover {
+  background: #ff1744;
+  transform: scale(1.05);
+}
+.wp-dl-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* Lightbox wallpaper download controls */
+.lightbox-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  max-width: 94vw;
+  max-height: 92vh;
+}
+.lightbox-img.wp-lb-landscape {
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  max-height: 76vh;
+}
+.lightbox-img.wp-lb-portrait {
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  max-height: 78vh;
+  width: auto;
+}
+.lightbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
+}
+.lightbox-dl-btn {
+  padding: 0.58rem 1.05rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff1744, #d50032);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgba(255, 23, 68, 0.35);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.lightbox-dl-btn:hover {
+  transform: translateY(-2px);
+}
+.lightbox-dl-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+@media (max-width: 640px) {
+  .wp-grid.is-landscape {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .wp-grid.is-portrait {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+}
+
+/* =====================================================================
+   SMART PERSONALIZED COMPARE (TASTE & MOOD PICKER)
+   ===================================================================== */
+.cmp-taste-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.55rem 0.9rem 0;
+}
+.cmp-taste-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.cmp-taste-pill {
+  padding: 0.18rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  background: rgba(168, 85, 247, 0.18);
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  color: #d8b4fe;
+}
+.cmp-mood-row {
+  display: flex;
+  gap: 0.35rem;
+  overflow-x: auto;
+  padding: 0.55rem 0.9rem 0.25rem;
+  scrollbar-width: none;
+}
+.cmp-mood-row::-webkit-scrollbar { display: none; }
+.cmp-mood-chip {
+  flex-shrink: 0;
+  padding: 0.32rem 0.68rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.cmp-mood-chip.active {
+  background: linear-gradient(135deg, #ff1744, #a855f7);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(255, 23, 68, 0.35);
+}
+.cmp-pick-banner {
+  margin-bottom: 0.95rem;
+  padding: 0.85rem;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 90% 10%, rgba(251, 191, 36, 0.2) 0%, transparent 55%),
+    rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+.cmp-pick-badge {
+  display: inline-block;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #fbbf24;
+  margin-bottom: 0.2rem;
+}
+.cmp-pick-title {
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--text);
+}
+.cmp-pick-reason {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  margin: 0.2rem 0 0.65rem;
+  line-height: 1.4;
+}
+.cmp-match-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.cmp-match-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 34px;
+  align-items: center;
+  gap: 0.45rem;
+}
+.cmp-match-name {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmp-match-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.cmp-match-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.55);
+  transition: width 0.4s ease;
+}
+.cmp-match-fill.winner {
+  background: linear-gradient(90deg, #fbbf24, #ff5e00);
+}
+.cmp-match-pct {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-align: right;
+}
+.cmp-match-pct.winner {
+  color: #fbbf24;
+}
 
 /* =====================================================================
    SEARCH PAGE — IN-PAGE BAR & SAME-LANGUAGE TRENDING SECTION
@@ -1307,6 +1632,113 @@ body {
   background: rgba(255, 23, 68, 0.16);
   border: 1px solid rgba(255, 23, 68, 0.4);
   color: #ff4d6d;
+}
+
+/* Search Recent Chips + Filter / Sort Controls */
+.sr-recent-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.sr-clear-recent-btn {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.2rem 0.45rem;
+  border-radius: 6px;
+}
+.sr-clear-recent-btn:hover {
+  color: #ff4d6d;
+}
+.sr-recent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sr-recent-chip {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  transition: border-color 0.18s;
+}
+.sr-recent-chip:hover {
+  border-color: var(--primary);
+}
+.sr-recent-chip-text {
+  padding: 0.38rem 0.55rem 0.38rem 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.sr-recent-chip-x {
+  padding: 0.38rem 0.65rem 0.38rem 0.25rem;
+  font-size: 0.9rem;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sr-recent-chip-x:hover {
+  color: #ff4d6d;
+}
+.sr-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.1rem;
+}
+.sr-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.sr-filter-pill {
+  padding: 0.38rem 0.85rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.sr-filter-pill:hover {
+  color: var(--text);
+  border-color: rgba(255, 23, 68, 0.45);
+}
+.sr-filter-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(255, 23, 68, 0.35);
+}
+.sr-sort-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.sr-sort-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.sr-sort-select {
+  padding: 0.36rem 0.7rem;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* =====================================================================

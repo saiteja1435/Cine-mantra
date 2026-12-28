@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { postJSON } from '../utils/api';
 import { LANG_LABELS, PLACEHOLDER, formatRating, formatYear } from '../utils/constants';
 import { GeminiIcon } from './Icons';
 
@@ -29,27 +30,29 @@ function renderBoldText(text) {
 }
 
 export default function AIChat() {
-  const { lang } = useApp();
+  const { lang, showToast } = useApp();
   const navigate = useNavigate();
   const langName = LANG_LABELS[lang] || 'Telugu';
   const suggestions = [
     'Upcoming high hype movies',
-    `Upcoming ${langName} movies`,
-    `Latest ${langName} movies`,
-    `Top rated ${langName} thrillers`,
-    'Best action movies in Hollywood',
+    `Naku bore kodthundhi manchi ${langName} comedy movie cheppu`,
+    `Netflix lo best thriller cheppu`,
+    'RRR lanti mass movies',
+    `Prabhas upcoming movies`,
   ];
+
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
       role: 'bot',
-      text: "Hi! I'm **CineMantra AI** 🎬 Ask me for movie recommendations, actor info, or anything about cinema!",
+      text: "Hi! I'm **CineMantra AI** 🎬 Ask me anything naturally — English, Tenglish, or Hindi! (moods, OTT hits, *'RRR lanti movies'*, upcoming releases, or plot Q&A)",
       movies: [],
     },
   ]);
   const [showSuggestions, setShowSuggestions] = useState(true);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
+  const [savedIds, setSavedIds] = useState(() => new Set());
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -64,6 +67,28 @@ export default function AIChat() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, typing]);
+
+  const handleQuickSave = async (e, mv) => {
+    e.stopPropagation();
+    const id = Number(mv.id);
+    if (!id || savedIds.has(id)) return;
+    try {
+      await postJSON('/api/watchlist/add', {
+        movie_id: id,
+        title: mv.title || mv.name || 'Untitled',
+        poster:
+          mv.poster_url ||
+          (mv.poster_path ? `/api/tmdb-img/w342${mv.poster_path}` : ''),
+        backdrop: mv.backdrop_path ? `/api/tmdb-img/w780${mv.backdrop_path}` : '',
+        rating: Number(mv.vote_average || 0),
+        release_date: mv.release_date || mv.first_air_date || '',
+      });
+      setSavedIds((prev) => new Set(prev).add(id));
+      showToast(`Saved "${mv.title || mv.name}" to Watchlist`, 'success');
+    } catch {
+      showToast('Could not save to Watchlist', 'error');
+    }
+  };
 
   const sendMessage = async (overrideText) => {
     const text = (overrideText ?? input).trim();
@@ -141,7 +166,7 @@ export default function AIChat() {
             <div className="ai-header-name">
               Cine<span>Mantra</span> AI
             </div>
-            <div className="ai-header-status">Online</div>
+            <div className="ai-header-status">Online · Natural Chat</div>
           </div>
         </div>
 
@@ -156,16 +181,25 @@ export default function AIChat() {
                     {m.movies.map((mv) => {
                       const isTV = mv.media_type === 'tv' || (!mv.title && mv.name);
                       const title = mv.title || mv.name || 'Untitled';
+                      const isSaved = savedIds.has(Number(mv.id));
                       const poster =
                         mv.poster_url ||
                         (mv.poster_path ? `/api/tmdb-img/w185${mv.poster_path}` : PLACEHOLDER);
                       return (
-                        <button
+                        <div
                           key={`${mv.media_type || 'm'}-${mv.id}`}
                           className="ai-movie-card"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => {
                             setOpen(false);
                             navigate(isTV ? `/webseries/${mv.id}` : `/movie/${mv.id}`);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              setOpen(false);
+                              navigate(isTV ? `/webseries/${mv.id}` : `/movie/${mv.id}`);
+                            }
                           }}
                         >
                           <img
@@ -184,7 +218,16 @@ export default function AIChat() {
                               {mv.vote_average > 0 ? ` • ★ ${formatRating(mv.vote_average)}` : ''}
                             </span>
                           </div>
-                        </button>
+                          <button
+                            type="button"
+                            className={`ai-movie-save-btn${isSaved ? ' saved' : ''}`}
+                            title={isSaved ? 'Saved to Watchlist' : 'Add to Watchlist'}
+                            aria-label={isSaved ? 'Saved' : 'Add to Watchlist'}
+                            onClick={(e) => handleQuickSave(e, mv)}
+                          >
+                            {isSaved ? '✓' : '+'}
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -220,7 +263,7 @@ export default function AIChat() {
           <input
             ref={inputRef}
             type="text"
-            placeholder="Ask about movies, actors, genres..."
+            placeholder="Ask in English, Tenglish, or Hindi..."
             autoComplete="off"
             value={input}
             onChange={(e) => setInput(e.target.value)}

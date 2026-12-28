@@ -17,6 +17,7 @@ import {
 import MovieCard from '../components/MovieCard';
 import VideoModal from '../components/VideoModal';
 import Lightbox from '../components/Lightbox';
+import WallpaperGallery from '../components/WallpaperGallery';
 
 function ScrollRow({ children, className }) {
   const ref = useRef(null);
@@ -58,7 +59,7 @@ export default function WebSeriesDetailPage() {
   const [ottState, setOttState] = useState({ status: 'loading', data: null });
   const [wlItem, setWlItem] = useState(null);
   const [videoModal, setVideoModal] = useState(null);
-  const [lightboxSrc, setLightboxSrc] = useState(null);
+  const [lightboxData, setLightboxData] = useState(null);
   const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
@@ -555,35 +556,13 @@ export default function WebSeriesDetailPage() {
           )}
         </section>
 
-        {/* Gallery */}
-        <section className="md-section">
-          <h2 className="md-section-title">Gallery</h2>
-          <ScrollRow className="md-gallery-row">
-            {(images.backdrops || []).length ? (
-              images.backdrops.slice(0, 12).map((img) => (
-                <div
-                  key={img.file_path}
-                  className="gallery-item"
-                  onClick={() => setLightboxSrc(`${IMG_ORIG}${img.file_path}`)}
-                >
-                  <img
-                    src={`${IMG_W342}${img.file_path}`}
-                    alt="Gallery"
-                    className="loaded"
-                    loading="lazy"
-                    onError={(e) => {
-                      if (e.currentTarget.dataset.fallback) return;
-                      e.currentTarget.dataset.fallback = '1';
-                      e.currentTarget.src = PLACEHOLDER;
-                    }}
-                  />
-                </div>
-              ))
-            ) : (
-              <p className="md-empty">No images.</p>
-            )}
-          </ScrollRow>
-        </section>
+        {/* Wallpapers & Gallery (16:9 Desktop & 9:16 Mobile) */}
+        <WallpaperGallery
+          images={images}
+          title={details?.name || details?.title || 'series'}
+          loading={!details}
+          onPreview={(data) => setLightboxData(data)}
+        />
 
         {/* Similar */}
         <section className="md-section">
@@ -603,7 +582,12 @@ export default function WebSeriesDetailPage() {
       </div>
 
       <VideoModal video={videoModal} onClose={() => setVideoModal(null)} />
-      <Lightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
+      <Lightbox
+        src={lightboxData?.src || null}
+        ratio={lightboxData?.ratio || null}
+        title={lightboxData?.title || details?.name || 'cinemantra'}
+        onClose={() => setLightboxData(null)}
+      />
     </div>
   );
 }

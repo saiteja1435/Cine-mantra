@@ -26,6 +26,7 @@ import MovieCard, { MovieCardSkeleton } from '../components/MovieCard';
 import VideoModal from '../components/VideoModal';
 import Lightbox from '../components/Lightbox';
 import ShareSheet from '../components/ShareSheet';
+import WallpaperGallery from '../components/WallpaperGallery';
 
 const VG_TABS = [
   { id: 'behind', label: 'Behind The Scenes', url: (q) => `/api/youtube/behind?q=${q}` },
@@ -115,7 +116,7 @@ export default function MovieDetailPage() {
 
   // Modals
   const [videoModal, setVideoModal] = useState(null);
-  const [lightboxSrc, setLightboxSrc] = useState(null);
+  const [lightboxData, setLightboxData] = useState(null);
   const [shareOpen, setShareOpen] = useState(false);
 
   // Scroll to top when movieId changes
@@ -973,37 +974,13 @@ export default function MovieDetailPage() {
           </div>
         </section>
 
-        {/* Gallery */}
-        <section className="md-section">
-          <h2 className="md-section-title">Gallery</h2>
-          <ScrollCarousel className="md-gallery-row">
-            {!details ? (
-              Array.from({ length: 6 }).map((_, i) => <div key={i} className="gallery-item skeleton" />)
-            ) : (images.backdrops || []).length ? (
-              images.backdrops.slice(0, 12).map((img) => (
-                <div
-                  key={img.file_path}
-                  className="gallery-item"
-                  onClick={() => setLightboxSrc(`${IMG_ORIG}${img.file_path}`)}
-                >
-                  <img
-                    src={`${IMG_W342}${img.file_path}`}
-                    alt="Gallery"
-                    className="loaded"
-                    loading="lazy"
-                    onError={(e) => {
-                      if (e.currentTarget.dataset.fallback) return;
-                      e.currentTarget.dataset.fallback = '1';
-                      e.currentTarget.src = PLACEHOLDER;
-                    }}
-                  />
-                </div>
-              ))
-            ) : (
-              <p className="md-empty">No images available.</p>
-            )}
-          </ScrollCarousel>
-        </section>
+        {/* Wallpapers & Gallery (16:9 Desktop & 9:16 Mobile) */}
+        <WallpaperGallery
+          images={images}
+          title={details?.title || details?.original_title || 'movie'}
+          loading={!details}
+          onPreview={(data) => setLightboxData(data)}
+        />
 
         {/* Recommendations */}
         {(recLoading || recTabs.length > 0) && (
@@ -1160,7 +1137,12 @@ export default function MovieDetailPage() {
       </div>
 
       <VideoModal video={videoModal} onClose={() => setVideoModal(null)} />
-      <Lightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
+      <Lightbox
+        src={lightboxData?.src || null}
+        ratio={lightboxData?.ratio || null}
+        title={lightboxData?.title || details?.title || 'cinemantra'}
+        onClose={() => setLightboxData(null)}
+      />
       <ShareSheet
         open={shareOpen}
         title={details?.title || document.title}

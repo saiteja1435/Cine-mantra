@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { fetchJSON } from '../utils/api';
 import { GENRES, LANG_LABELS, PLACEHOLDER, formatRating, formatYear } from '../utils/constants';
 import { StarIcon } from '../components/Icons';
+
+const RECENT_KEY = 'cm_recent_searches';
+const MAX_RECENT = 8;
 
 const GENRE_CARDS = [
   { q: 'Action movies', icon: '💥', label: 'Action', color: '#E50914' },
@@ -33,13 +36,35 @@ const INTENT_LABELS = {
   search: 'Search results',
 };
 
-function MovieResultCard({ movie, navigate }) {
+function isTvItem(m) {
+  return m?.media_type === 'tv' || (!m?.title && Boolean(m?.name));
+}
+
+function loadRecentSearches() {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((s) => typeof s === 'string' && s.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearches(list) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, MAX_RECENT)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function MovieResultCard({ movie, navigate, onSelect }) {
   const title = movie.title || movie.name || 'Untitled';
   const genreList = (movie.genre_ids || [])
     .slice(0, 3)
     .map((id) => GENRES[id])
     .filter(Boolean);
-  const isTV = movie.media_type === 'tv' || (!movie.title && movie.name);
+  const isTV = isTvItem(movie);
   const poster =
     movie.poster_url ||
     (movie.poster_path ? `/api/tmdb-img/w342${movie.poster_path}` : PLACEHOLDER);
@@ -47,7 +72,10 @@ function MovieResultCard({ movie, navigate }) {
   return (
     <div
       className="sr-card"
-      onClick={() => navigate(isTV ? `/webseries/${movie.id}` : `/movie/${movie.id}`)}
+      onClick={() => {
+        onSelect?.();
+        navigate(isTV ? `/webseries/${movie.id}` : `/movie/${movie.id}`);
+      }}
     >
       <div className="sr-card-poster-wrap">
         <img
@@ -103,11 +131,46 @@ export default function SearchPage() {
   const [results, setResults] = useState([]);
   const [intentLabel, setIntentLabel] = useState('');
 
+  // Filter & sort state
+  const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'movie' | 'tv'
+  const [sortBy, setSortBy] = useState('relevance'); // 'relevance' | 'rating' | 'latest'
+
+  // Recent searches (persisted in localStorage)
+  const [recentSearches, setRecentSearches] = useState(() => loadRecentSearches());
+
   const [trending, setTrending] = useState([]);
   const [trendingLoading, setTrendingLoading] = useState(true);
 
   const cacheRef = useRef(new Map());
+  const debounceRef = useRef(null);
 
+  const recordRecent = (term) => {
+    const clean = String(term || '').trim();
+    if (clean.length < 2) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((s) => s.toLowerCase() !== clean.toLowerCase())].slice(
+        0,
+        MAX_RECENT
+      );
+      saveRecentSearches(next);
+      return next;
+    });
+  };
+
+  const removeRecent = (term) => {
+    setRecentSearches((prev) => {
+      const next = prev.filter((s) => s !== term);
+      saveRecentSearches(next);
+      return next;
+    });
+  };
+
+  const clearAllRecent = () => {
+    setRecentSearches([]);
+    saveRecentSearches([]);
+  };
+
+  // Sync input when URL query changes externally (e.g., header search or back button)
   useEffect(() => {
     setInputVal(query);
   }, [query]);
@@ -115,6 +178,29 @@ export default function SearchPage() {
   useEffect(() => {
     document.title = query ? `${query} — Search — CineMantra` : 'Search — CineMantra';
   }, [query]);
+
+  // Reset filter when starting a brand new search query
+  useEffect(() => {
+    setTypeFilter('all');
+  }, [query]);
+
+  // Debounced LIVE search as user types (without spamming browser history)
+  const handleInputChange = (e) => {
+    const next = e.target.value;
+    setInputVal(next);
+    clearTimeout(debounceRef.current);
+    const trimmed = next.trim();
+    if (!trimmed) {
+      setSearchParams({}, { replace: true });
+      return;
+    }
+    if (trimmed.length < 2) return;
+    debounceRef.current = setTimeout(() => {
+      setSearchParams({ q: trimmed }, { replace: true });
+    }, 320);
+  };
+
+  useEffect(() => () => clearTimeout(debounceRef.current), []);
 
   // Fetch same-language Trending movies whenever global language changes
   useEffect(() => {
@@ -161,7 +247,6 @@ export default function SearchPage() {
     let cancelled = false;
     setLoading(true);
     setError('');
-    setResults([]);
 
     const filterAndRankByTitle = (items, rawQuery) => {
       const qLow = rawQuery.toLowerCase();
@@ -250,12 +335,38 @@ export default function SearchPage() {
     };
   }, [query, lang]);
 
+  // Derived counts & filtered/sorted results
+  const { movieCount, tvCount, displayedResults } = useMemo(() => {
+    const movies = results.filter((m) => !isTvItem(m));
+    const tvs = results.filter((m) => isTvItem(m));
+    let filtered =
+      typeFilter === 'movie' ? movies : typeFilter === 'tv' ? tvs : [...results];
+
+    if (sortBy === 'rating') {
+      filtered = [...filtered].sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
+    } else if (sortBy === 'latest') {
+      filtered = [...filtered].sort((a, b) => {
+        const da = a.release_date || a.first_air_date || '';
+        const db = b.release_date || b.first_air_date || '';
+        return db.localeCompare(da);
+      });
+    }
+    return {
+      movieCount: movies.length,
+      tvCount: tvs.length,
+      displayedResults: filtered,
+    };
+  }, [results, typeFilter, sortBy]);
+
   const runSearch = (q) => {
+    clearTimeout(debounceRef.current);
     const trimmed = q.trim();
     if (!trimmed) {
       setSearchParams({});
       return;
     }
+    recordRecent(trimmed);
+    setInputVal(trimmed);
     setSearchParams({ q: trimmed });
   };
 
@@ -268,7 +379,7 @@ export default function SearchPage() {
 
   return (
     <div className="sr-page">
-      {/* Prominent in-page Search bar (essential for mobile where header search is hidden) */}
+      {/* Live in-page Search bar */}
       <div className="sr-hero sr-page-search-hero">
         <div className="sr-hero-inner">
           <form className="sr-search-bar" onSubmit={handleSubmit}>
@@ -281,7 +392,7 @@ export default function SearchPage() {
               className="sr-input"
               placeholder={`Search ${langName} movies, series, cast...`}
               value={inputVal}
-              onChange={(e) => setInputVal(e.target.value)}
+              onChange={handleInputChange}
               autoComplete="off"
             />
             {inputVal && (
@@ -290,8 +401,9 @@ export default function SearchPage() {
                 className="sr-clear"
                 aria-label="Clear search"
                 onClick={() => {
+                  clearTimeout(debounceRef.current);
                   setInputVal('');
-                  setSearchParams({});
+                  setSearchParams({}, { replace: true });
                 }}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -316,6 +428,55 @@ export default function SearchPage() {
               </div>
             )}
 
+            {/* Filter & Sort controls */}
+            {!loading && !error && results.length > 0 && (
+              <div className="sr-controls-bar">
+                <div className="sr-filter-pills" role="tablist" aria-label="Filter results">
+                  <button
+                    type="button"
+                    className={`sr-filter-pill${typeFilter === 'all' ? ' active' : ''}`}
+                    onClick={() => setTypeFilter('all')}
+                  >
+                    All ({results.length})
+                  </button>
+                  {movieCount > 0 && (
+                    <button
+                      type="button"
+                      className={`sr-filter-pill${typeFilter === 'movie' ? ' active' : ''}`}
+                      onClick={() => setTypeFilter('movie')}
+                    >
+                      Movies ({movieCount})
+                    </button>
+                  )}
+                  {tvCount > 0 && (
+                    <button
+                      type="button"
+                      className={`sr-filter-pill${typeFilter === 'tv' ? ' active' : ''}`}
+                      onClick={() => setTypeFilter('tv')}
+                    >
+                      Web Series ({tvCount})
+                    </button>
+                  )}
+                </div>
+
+                <div className="sr-sort-wrap">
+                  <label htmlFor="srSortSelect" className="sr-sort-label">
+                    Sort:
+                  </label>
+                  <select
+                    id="srSortSelect"
+                    className="sr-sort-select"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                  >
+                    <option value="relevance">Relevance</option>
+                    <option value="rating">Highest Rated</option>
+                    <option value="latest">Latest First</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
             {loading && (
               <div className="sr-spinner" style={{ display: 'flex' }}>
                 <div className="sr-spinner-ring" />
@@ -336,11 +497,12 @@ export default function SearchPage() {
               </div>
             )}
 
-            {!loading && !error && results.length > 0 && (
-              <div className="sr-results-header" style={{ display: 'flex' }}>
-                <p className="sr-count">
-                  {results.length} result{results.length !== 1 ? 's' : ''} found for &quot;{query}&quot;
-                </p>
+            {!loading && !error && results.length > 0 && !displayedResults.length && (
+              <div className="sr-empty" style={{ display: 'flex' }}>
+                <p>No {typeFilter === 'tv' ? 'web series' : 'movies'} in this filter.</p>
+                <button className="sr-chip" onClick={() => setTypeFilter('all')}>
+                  Show All ({results.length})
+                </button>
               </div>
             )}
 
@@ -359,20 +521,49 @@ export default function SearchPage() {
                 ))}
 
               {!loading &&
-                results.map((movie) => (
+                displayedResults.map((movie) => (
                   <MovieResultCard
                     key={`${movie.media_type || 'm'}-${movie.id}`}
                     movie={movie}
                     navigate={navigate}
+                    onSelect={() => recordRecent(query)}
                   />
                 ))}
             </div>
           </div>
         )}
 
-        {/* Default discovery: Quick searches + Browse genres */}
+        {/* Default discovery: Recent Searches + Quick searches + Browse genres */}
         {!query && (
           <div className="sr-default">
+            {recentSearches.length > 0 && (
+              <section className="sr-section" style={{ marginBottom: '1.5rem' }}>
+                <div className="sr-section-header sr-recent-header">
+                  <h3>🕒 Recent Searches</h3>
+                  <button type="button" className="sr-clear-recent-btn" onClick={clearAllRecent}>
+                    Clear All
+                  </button>
+                </div>
+                <div className="sr-recent-chips">
+                  {recentSearches.map((term) => (
+                    <span key={term} className="sr-recent-chip">
+                      <button type="button" className="sr-recent-chip-text" onClick={() => runSearch(term)}>
+                        {term}
+                      </button>
+                      <button
+                        type="button"
+                        className="sr-recent-chip-x"
+                        aria-label={`Remove ${term}`}
+                        onClick={() => removeRecent(term)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+
             <section className="sr-section" style={{ marginBottom: '1.75rem' }}>
               <div className="sr-section-header" style={{ marginBottom: '0.85rem' }}>
                 <h3>⚡ Quick Searches ({langName})</h3>
@@ -409,7 +600,17 @@ export default function SearchPage() {
 
         {/* Always show Trending movies in the user's selected language */}
         <section className="sr-section sr-trending-section">
-          <div className="sr-section-header" style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <div
+            className="sr-section-header"
+            style={{
+              marginBottom: '1rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+            }}
+          >
             <h3>🔥 Trending {langName} Movies</h3>
             <span className="sr-trending-lang-pill">{langName}</span>
           </div>
