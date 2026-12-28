@@ -71,7 +71,6 @@ export default function ProfilePage() {
 
   const [watchlist, setWatchlist] = useState([]);
   const [recent, setRecent] = useState([]);
-  const [bookingsCount, setBookingsCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -84,13 +83,11 @@ export default function ProfilePage() {
     Promise.all([
       fetchJSON('/api/watchlist').catch(() => ({ ok: false, results: [] })),
       fetchJSON('/api/recent').catch(() => ({ ok: false, results: [] })),
-      fetchJSON('/api/bookings').catch(() => ({ ok: false, results: [] })),
     ])
-      .then(([wlRes, rcRes, bkRes]) => {
+      .then(([wlRes, rcRes]) => {
         if (cancelled) return;
         setWatchlist(wlRes.ok ? wlRes.results || [] : []);
         setRecent(rcRes.ok ? rcRes.results || [] : []);
-        setBookingsCount(bkRes.ok ? (bkRes.results || bkRes.bookings || []).length : 0);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -132,7 +129,7 @@ export default function ProfilePage() {
             />
             <h1 className="pf-guest-title">Welcome to CineMantra</h1>
             <p className="pf-guest-sub">
-              Sign in to sync your Favorites, Watchlist, Reviews, Bookings & personalized AI picks.
+              Sign in to sync your Favorites, Watchlist, Reviews & personalized AI picks.
             </p>
             <div className="pf-guest-actions">
               <button type="button" className="pf-btn-primary" onClick={openAuthModal}>
@@ -183,11 +180,6 @@ export default function ProfilePage() {
           <span className="pf-stat-icon">🕒</span>
           <span className="pf-stat-num">{loading ? '—' : recent.length}</span>
           <span className="pf-stat-label">Recent</span>
-        </Link>
-        <Link to="/my-bookings" className="pf-stat-card">
-          <span className="pf-stat-icon">🎟</span>
-          <span className="pf-stat-num">{loading ? '—' : bookingsCount}</span>
-          <span className="pf-stat-label">Bookings</span>
         </Link>
       </div>
 
@@ -269,10 +261,6 @@ export default function ProfilePage() {
           </Link>
           <Link to="/watchlist" className="pf-menu-item">
             <span>📋 Watchlist & History</span>
-            <span className="pf-menu-arrow">›</span>
-          </Link>
-          <Link to="/my-bookings" className="pf-menu-item">
-            <span>🎟 My Bookings</span>
             <span className="pf-menu-arrow">›</span>
           </Link>
           <Link to="/webseries" className="pf-menu-item">

@@ -300,9 +300,9 @@ export default function Header() {
 
         <button
           className="ref-bell-btn"
-          aria-label="My Bookings"
-          title="My Bookings"
-          onClick={() => navigate('/my-bookings')}
+          aria-label="Upcoming Releases"
+          title="Upcoming Releases"
+          onClick={() => navigate('/calendar')}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
@@ -348,8 +348,8 @@ export default function Header() {
                 <span className="ud-email">{user.email}</span>
               </div>
               <div className="ud-divider" />
-              <Link className="ud-item" to="/my-bookings" onClick={() => setUserMenuOpen(false)}>
-                🎟 My Bookings
+              <Link className="ud-item" to="/profile" onClick={() => setUserMenuOpen(false)}>
+                👤 My Profile
               </Link>
               <Link className="ud-item" to="/watchlist" onClick={() => setUserMenuOpen(false)}>
                 📋 My Watchlist

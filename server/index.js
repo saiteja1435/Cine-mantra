@@ -24,10 +24,6 @@ import {
   reviewAvg,
   reviewGetByUser,
   reviewsGetByUserAll,
-  bookingAdd,
-  bookingGetUser,
-  bookingGetOne,
-  bookingCancel,
 } from './db.js';
 
 import {
@@ -989,64 +985,6 @@ app.post('/api/movie/:movieId/reviews', (req, res) => {
 
 app.get('/api/user/reviews', (req, res) => {
   res.json({ ok: true, reviews: reviewsGetByUserAll(getUid(req)) });
-});
-
-// ── Ticket Bookings ──────────────────────────────────────────
-const SHOWS = {
-  'Prasads IMAX': ['10:00 AM', '1:30 PM', '4:30 PM', '7:30 PM', '10:30 PM'],
-  'PVR Cinemas': ['9:30 AM', '12:30 PM', '3:30 PM', '6:30 PM', '9:30 PM'],
-  Cinepolis: ['10:30 AM', '1:00 PM', '4:00 PM', '7:00 PM', '10:00 PM'],
-  'AMB Cinemas': ['11:00 AM', '2:00 PM', '5:00 PM', '8:00 PM'],
-};
-const SEAT_PRICE = { Silver: 150, Gold: 220, Platinum: 350 };
-
-app.get('/api/movie/:movieId/shows', (_req, res) => {
-  const dates = Array.from({ length: 5 }, (_, i) => {
-    const d = new Date(Date.now() + i * 86400000);
-    return d.toISOString().slice(0, 10);
-  });
-  res.json({
-    ok: true,
-    dates,
-    theaters: Object.entries(SHOWS).map(([name, times]) => ({ name, times })),
-    seat_categories: Object.entries(SEAT_PRICE).map(([name, price]) => ({ name, price })),
-    rows: { Silver: ['A', 'B', 'C', 'D', 'E'], Gold: ['F', 'G', 'H', 'I', 'J'], Platinum: ['K', 'L', 'M'] },
-    seats_per_row: 10,
-  });
-});
-
-app.post('/api/bookings', (req, res) => {
-  const d = req.body || {};
-  const required = ['movie_id', 'movie_title', 'show_date', 'show_time', 'theater', 'seats', 'total_price'];
-  if (required.some((k) => !d[k])) {
-    return res.status(400).json({ ok: false, error: 'Missing required fields' });
-  }
-  const uid = getUid(req);
-  const seats = Array.isArray(d.seats) ? d.seats.join(',') : String(d.seats);
-  const bid = bookingAdd(
-    uid,
-    Number(d.movie_id),
-    d.movie_title,
-    d.poster || '',
-    d.show_date,
-    d.show_time,
-    d.theater,
-    seats,
-    Number(d.total_price)
-  );
-  res.json({ ok: true, booking: bookingGetOne(bid, uid) });
-});
-
-app.get('/api/bookings', (req, res) => {
-  res.json({ ok: true, bookings: bookingGetUser(getUid(req)) });
-});
-
-app.post('/api/bookings/:bookingId/cancel', (req, res) => {
-  const uid = getUid(req);
-  const id = Number(req.params.bookingId);
-  if (!bookingGetOne(id, uid)) return res.status(404).json({ ok: false, error: 'Booking not found' });
-  bookingCancel(id, uid);
-  res.json({ ok: true });
 });
 
 // ── Serve Built React SPA (non-serverless) ───────────────────

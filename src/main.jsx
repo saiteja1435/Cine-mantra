@@ -14,10 +14,8 @@ import './styles/watchlist.css';
 import './styles/search.css';
 import './styles/person.css';
 import './styles/celebrities.css';
-import './styles/booking.css';
 import './styles/splash.css';
 import './styles/calendar.css';
-import './styles/my_bookings.css';
 import './styles/offline.css';
 import './styles/reference-theme.css';
 

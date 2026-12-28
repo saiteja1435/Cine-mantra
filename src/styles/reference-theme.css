@@ -995,6 +995,28 @@ body {
 .ref-install-later-btn:hover {
   color: #fff;
 }
+.ref-install-guide {
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: #e2e8f0;
+  margin-bottom: 0.85rem;
+}
+.ref-install-guide ol {
+  margin: 0.25rem 0 0;
+  padding-left: 1.15rem;
+}
+.ref-install-guide li {
+  margin-bottom: 0.25rem;
+}
+.ref-install-warn {
+  margin: 0 0 0.45rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 0.71rem;
+}
 
 /* Responsive tweaks */
 @media (max-width: 1080px) {
@@ -1432,7 +1454,7 @@ body {
 }
 .pf-stats-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.7rem;
 }
 .pf-stat-card {
@@ -2010,9 +2032,15 @@ body {
     z-index: 1450 !important;
   }
 
-  /* Hide desktop floating install toast on mobile (available inside Profile tab!) */
+  /* Mobile install dialog — cleanly visible above bottom nav (not hidden!) */
   .ref-install-card {
-    display: none !important;
+    display: flex !important;
+    left: 0.75rem !important;
+    right: 0.75rem !important;
+    bottom: calc(74px + env(safe-area-inset-bottom)) !important;
+    width: auto !important;
+    max-width: none !important;
+    z-index: 1650 !important;
   }
 }
 

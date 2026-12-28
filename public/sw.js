@@ -1,4 +1,4 @@
-const STATIC_V = 'cm-react-static-v2';
+const STATIC_V = 'cm-react-static-v3';
 const API_V = 'cm-react-api-v1';
 const IMG_V = 'cm-react-img-v1';
 const ALL_CACHES = [STATIC_V, API_V, IMG_V];
@@ -56,6 +56,12 @@ self.addEventListener('fetch', (e) => {
   // API — network first with stale fallback
   if (url.pathname.startsWith('/api/')) {
     e.respondWith(networkFirstAPI(req));
+    return;
+  }
+
+  // Manifest & service worker — always fetch fresh so PWA install stays up to date
+  if (url.pathname === '/manifest.json' || url.pathname === '/sw.js') {
+    e.respondWith(fetch(req).catch(() => caches.match(req)));
     return;
   }
 

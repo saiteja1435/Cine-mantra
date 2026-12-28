@@ -185,43 +185,6 @@ async function recentAdd(uid, d) {
   });
 }
 
-// ── Bookings ─────────────────────────────────────────────────
-async function bookingGetAll(uid) {
-  const db = getDb();
-  const q = query(collection(db, 'users', uid, 'bookings'), orderBy('booked_at', 'desc'));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-}
-
-async function bookingAdd(uid, d) {
-  const db = getDb();
-  const bookingId = String(Date.now());
-  const seats = Array.isArray(d.seats) ? d.seats.join(',') : String(d.seats);
-  const booking = {
-    id: bookingId,
-    user_id: uid,
-    movie_id: Number(d.movie_id),
-    movie_title: d.movie_title,
-    poster: d.poster || '',
-    show_date: d.show_date,
-    show_time: d.show_time,
-    theater: d.theater,
-    seats,
-    total_price: Number(d.total_price),
-    status: 'confirmed',
-    booked_at: tsNow(),
-  };
-  await setDoc(doc(db, 'users', uid, 'bookings', bookingId), booking);
-  return booking;
-}
-
-async function bookingCancel(uid, bookingId) {
-  const db = getDb();
-  await updateDoc(doc(db, 'users', uid, 'bookings', String(bookingId)), {
-    status: 'cancelled',
-  });
-}
-
 // ── Public Movie Reviews ─────────────────────────────────────
 function computeReviewStats(reviews) {
   if (!reviews.length) return { avg_rating: 0, count: 0 };
@@ -329,20 +292,6 @@ export async function handleFirestoreRequest(url, options, uid) {
   if (path === '/api/recent/add' && method === 'POST') {
     if (!body.movie_id) return { ok: false, error: 'movie_id required' };
     await recentAdd(uid, body);
-    return { ok: true };
-  }
-
-  // Ticket Bookings
-  if (path === '/api/bookings' && method === 'GET') {
-    return { ok: true, bookings: await bookingGetAll(uid) };
-  }
-  if (path === '/api/bookings' && method === 'POST') {
-    const booking = await bookingAdd(uid, body);
-    return { ok: true, booking };
-  }
-  const cancelMatch = path.match(/^\/api\/bookings\/([^/]+)\/cancel$/);
-  if (cancelMatch && method === 'POST') {
-    await bookingCancel(uid, cancelMatch[1]);
     return { ok: true };
   }
 

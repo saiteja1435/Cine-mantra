@@ -11,7 +11,6 @@ export function getApiUid() {
 const FIRESTORE_PREFIXES = [
   '/api/watchlist',
   '/api/recent',
-  '/api/bookings',
   '/api/user/reviews',
 ];
 

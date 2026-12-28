@@ -20,7 +20,7 @@ export default function Footer() {
           </div>
           <div className="footer-col">
             <h4>Account</h4>
-            <Link to="/my-bookings">My Bookings</Link>
+            <Link to="/profile">My Profile</Link>
             <Link to="/watchlist">Watchlist</Link>
             <Link to="/watchlist?tab=favorites">Favorites</Link>
             <Link to="/watchlist?tab=watching">History</Link>

@@ -20,7 +20,7 @@ export default function MobileBottomNav() {
 
   const isHomeActive = pathname === '/';
   const isSearchActive = pathname === '/search';
-  const isProfileActive = pathname === '/profile' || pathname === '/watchlist' || pathname === '/my-bookings';
+  const isProfileActive = pathname === '/profile' || pathname === '/watchlist';
 
   return (
     <nav className="cm-bottom-nav" aria-label="Mobile navigation">
