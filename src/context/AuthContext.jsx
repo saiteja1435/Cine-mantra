@@ -1,28 +1,13 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { initializeApp, getApps } from 'firebase/app';
 import {
-  getAuth,
-  GoogleAuthProvider,
   signInWithPopup,
   signOut,
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
 } from 'firebase/auth';
+import { auth, googleProvider } from '../utils/firebase';
 import { setApiUid } from '../utils/api';
-
-const firebaseConfig = {
-  apiKey: 'AIzaSyB7KGxmc3FlZ4H6EH_3N-hDU4SN3Yk-5xE',
-  authDomain: 'cinemantra.firebaseapp.com',
-  projectId: 'cinemantra',
-  storageBucket: 'cinemantra.firebasestorage.app',
-  messagingSenderId: '461799461974',
-  appId: '1:461799461974:web:be373f976cd685e9eb17f7',
-};
-
-const firebaseApp = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-const auth = getAuth(firebaseApp);
-const googleProvider = new GoogleAuthProvider();
 
 const EMAIL_ERROR_MAP = {
   'auth/user-not-found': 'Email not found. Please sign up',

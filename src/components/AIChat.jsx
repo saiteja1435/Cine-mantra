@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PLACEHOLDER, formatRating, formatYear } from '../utils/constants';
+import { useApp } from '../context/AppContext';
+import { LANG_LABELS, PLACEHOLDER, formatRating, formatYear } from '../utils/constants';
 import { GeminiIcon } from './Icons';
 
-const SUGGESTIONS = [
-  'Suggest me best action movies in Hollywood',
-  'Top rated Telugu thrillers',
-  'Best Hindi comedy movies',
-  'Romantic movies to watch',
-  'Latest Tamil action movies',
-];
+function formatCardDate(raw) {
+  if (!raw) return 'TBA';
+  const today = new Date().toISOString().slice(0, 10);
+  if (raw > today) {
+    const d = new Date(`${raw}T00:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      return `Releases ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    }
+    return raw;
+  }
+  return formatYear(raw);
+}
 
 function renderBoldText(text) {
   const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
@@ -23,7 +29,16 @@ function renderBoldText(text) {
 }
 
 export default function AIChat() {
+  const { lang } = useApp();
   const navigate = useNavigate();
+  const langName = LANG_LABELS[lang] || 'Telugu';
+  const suggestions = [
+    'Upcoming high hype movies',
+    `Upcoming ${langName} movies`,
+    `Latest ${langName} movies`,
+    `Top rated ${langName} thrillers`,
+    'Best action movies in Hollywood',
+  ];
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
@@ -66,6 +81,7 @@ export default function AIChat() {
         body: JSON.stringify({
           message: text,
           history: priorHistory,
+          lang,
         }),
       });
       const data = await res.json();
@@ -164,8 +180,8 @@ export default function AIChat() {
                           <div className="ai-movie-card-info">
                             <span className="ai-movie-card-title">{title}</span>
                             <span className="ai-movie-card-meta">
-                              {formatYear(mv.release_date || mv.first_air_date)} • ★{' '}
-                              {formatRating(mv.vote_average)}
+                              {formatCardDate(mv.release_date || mv.first_air_date)}
+                              {mv.vote_average > 0 ? ` • ★ ${formatRating(mv.vote_average)}` : ''}
                             </span>
                           </div>
                         </button>
@@ -193,7 +209,7 @@ export default function AIChat() {
 
         <div className="ai-suggestions">
           {showSuggestions &&
-            SUGGESTIONS.map((s) => (
+            suggestions.map((s) => (
               <button key={s} className="ai-suggestion-chip" onClick={() => sendMessage(s)}>
                 {s}
               </button>

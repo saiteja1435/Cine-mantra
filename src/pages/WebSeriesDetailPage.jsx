@@ -189,7 +189,7 @@ export default function WebSeriesDetailPage() {
       href={p.url || '#'}
       target="_blank"
       rel="noopener noreferrer"
-      title={p.name}
+      title={`Open ${details?.name || 'series'} on ${p.name}`}
     >
       <div className="ott-logo-wrap">
         {isYt ? (
@@ -209,7 +209,7 @@ export default function WebSeriesDetailPage() {
         )}
       </div>
       <div className="ott-card-name">{p.name}</div>
-      <div className={`ott-card-action ${cls}`}>{label}</div>
+      <div className={`ott-card-action ${cls}`}>{label} ↗</div>
     </a>
   );
 

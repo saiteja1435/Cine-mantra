@@ -80,8 +80,8 @@ export function parseJsonSafe(raw) {
 const CHAT_SYSTEM = `You are CineMantra AI, a cinema-only assistant for the CineMantra app.
 You ONLY answer questions about movies, web series, actors, directors, and cinema.
 - Match the user's language style (Tenglish if they write Tenglish/Telugu, English if English, Hindi if Hindi).
-- Keep replies under 140 words. Recommend 4-5 movies matching the user's EXACT requested industry/language (Hollywood=English, Bollywood=Hindi, Tollywood=Telugu, Kollywood=Tamil, Mollywood=Malayalam, Sandalwood=Kannada) and genre.
-- Wrap EVERY movie title in **bold**.
+- Keep replies under 130 words and wrap EVERY movie title in **bold**.
+- CRITICAL: When LIVE TMDB DATA is provided, ONLY recommend movies from that live list with their real release dates/ratings. Do NOT replace them with older movies from memory.
 - If non-cinema, politely redirect to movies.`;
 
 const LANG_PATTERNS = [
@@ -116,59 +116,110 @@ const GENRE_PATTERNS = [
 
 function parseChatIntent(message) {
   const qLow = String(message || '').trim().toLowerCase();
+  const currentYear = new Date().getFullYear();
   const langMatch = LANG_PATTERNS.find((l) => l.regex.test(qLow)) || null;
   const matchedGenres = GENRE_PATTERNS.filter((g) => g.regex.test(qLow));
+  const yearMatch = qLow.match(/\b(19\d\d|20[0-3]\d)\b/);
+  const explicitYear = yearMatch ? Number(yearMatch[1]) : null;
+  const isUpcoming =
+    /\b(up+com+ing|coming ?soon|high ?hype|hyped|hype|anticipat\w*|awaited|unreleased|releasing ?soon|next ?releases?|future|to ?be ?released|next ?year|pan ?india ?upcoming|big ?releases?)\b/i.test(
+      qLow
+    ) || Boolean(explicitYear && explicitYear > currentYear);
   const isTopRated = /\b(best|top|top.?rated|highest|greatest|masterpiece|must.?watch)\b/i.test(qLow);
-  const isLatest = /\b(latest|new|recent|current|trending|this year|now)\b/i.test(qLow);
-  const yearMatch = qLow.match(/\b(19\d\d|20[0-2]\d)\b/);
+  const isLatest = !isUpcoming && /\b(latest|new|recent|current|trending|this ?year|in theat(?:er|re)s?|now ?playing|now)\b/i.test(qLow);
   const isTV = /\b(web ?series|series|tv ?shows?|shows?)\b/i.test(qLow);
 
   return {
     lang: langMatch?.code || null,
     langLabel: langMatch?.label || null,
     genres: matchedGenres,
+    isUpcoming,
     isTopRated,
     isLatest,
-    year: yearMatch ? yearMatch[1] : null,
+    year: explicitYear ? String(explicitYear) : null,
     isTV,
   };
 }
 
+function isoDate(d) {
+  return d.toISOString().slice(0, 10);
+}
+
 async function discoverFromIntent(intent) {
+  const today = new Date();
+  const tomorrow = new Date(today.getTime() + 86400000);
+  const tomorrowStr = isoDate(tomorrow);
+  const todayStr = isoDate(today);
+  const dateField = intent.isTV ? 'first_air_date' : 'primary_release_date';
+
   const params = {
     include_adult: 'false',
     page: 1,
   };
   if (intent.lang) params.with_original_language = intent.lang;
   if (intent.genres.length) params.with_genres = intent.genres.map((g) => g.id).join(',');
-  if (intent.year) {
-    params[intent.isTV ? 'first_air_date_year' : 'primary_release_year'] = intent.year;
-  }
 
-  if (intent.isTopRated) {
-    params.sort_by = 'vote_average.desc';
-    params['vote_count.gte'] = intent.lang === 'en' || !intent.lang ? '500' : '50';
-  } else if (intent.isLatest) {
+  if (intent.isUpcoming) {
+    // Strictly future releases from tomorrow onward (live TMDB upcoming)
+    const horizon = new Date(today.getTime() + 540 * 86400000);
+    if (intent.year && Number(intent.year) > today.getFullYear()) {
+      params[`${dateField}.gte`] = `${intent.year}-01-01`;
+      params[`${dateField}.lte`] = `${intent.year}-12-31`;
+    } else {
+      params[`${dateField}.gte`] = tomorrowStr;
+      params[`${dateField}.lte`] = isoDate(horizon);
+    }
     params.sort_by = 'popularity.desc';
-    const today = new Date();
-    const from = new Date(today.getTime() - 180 * 86400000);
-    params[intent.isTV ? 'first_air_date.lte' : 'primary_release_date.lte'] = today.toISOString().slice(0, 10);
-    params[intent.isTV ? 'first_air_date.gte' : 'primary_release_date.gte'] = from.toISOString().slice(0, 10);
   } else {
-    params.sort_by = 'popularity.desc';
+    if (intent.year) {
+      params[intent.isTV ? 'first_air_date_year' : 'primary_release_year'] = intent.year;
+    }
+    if (intent.isTopRated) {
+      params.sort_by = 'vote_average.desc';
+      params['vote_count.gte'] = intent.lang === 'en' || !intent.lang ? '500' : '50';
+    } else if (intent.isLatest) {
+      params.sort_by = 'popularity.desc';
+      const from = new Date(today.getTime() - 120 * 86400000);
+      params[`${dateField}.lte`] = todayStr;
+      params[`${dateField}.gte`] = isoDate(from);
+    } else {
+      params.sort_by = 'popularity.desc';
+    }
   }
 
   const endpoint = intent.isTV ? '/discover/tv' : '/discover/movie';
   try {
-    const data = await tmdbFetch(endpoint, params);
-    let results = (data.results || []).filter((m) => m.poster_path).map(enrichMovie);
+    const pages = intent.isUpcoming ? [1, 2] : [1];
+    const responses = await Promise.all(
+      pages.map((p) => tmdbFetch(endpoint, { ...params, page: p }).catch(() => ({ results: [] })))
+    );
+    const seen = new Set();
+    let results = [];
+    for (const data of responses) {
+      for (const m of data.results || []) {
+        if (!m?.id || !m.poster_path || seen.has(m.id)) continue;
+        seen.add(m.id);
+        results.push(m);
+      }
+    }
+
+    if (intent.isUpcoming) {
+      // Strictly keep ONLY unreleased future movies with valid future dates
+      results = results
+        .filter((m) => {
+          const rd = m.release_date || m.first_air_date || '';
+          return rd && rd >= tomorrowStr;
+        })
+        .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    }
 
     if (results.length < 3 && params['vote_count.gte']) {
       params['vote_count.gte'] = '15';
       const retry = await tmdbFetch(endpoint, params);
-      results = (retry.results || []).filter((m) => m.poster_path).map(enrichMovie);
+      results = (retry.results || []).filter((m) => m.poster_path);
     }
-    return results.slice(0, 6);
+
+    return results.slice(0, 6).map(enrichMovie);
   } catch (e) {
     console.warn('[AIChat] discoverFromIntent error:', e.message);
     return [];
@@ -202,11 +253,21 @@ async function resolveBoldTitles(reply, langHint = null) {
   return movies;
 }
 
-export async function aiChatResponse(message, history = []) {
+export async function aiChatResponse(message, history = [], userLang = null) {
   const intent = parseChatIntent(message);
   const hasDiscoverIntent = Boolean(
-    intent.lang || intent.genres.length || intent.isTopRated || intent.isLatest || intent.year
+    intent.lang || intent.genres.length || intent.isUpcoming || intent.isTopRated || intent.isLatest || intent.year
   );
+  const todayStr = isoDate(new Date());
+
+  // 1. Fetch LIVE TMDB results FIRST (RAG grounding — prevents stale/old movie replies!)
+  let discoveredMovies = hasDiscoverIntent ? await discoverFromIntent(intent) : [];
+
+  // Fallback to current trending if no specific intent matched
+  if (hasDiscoverIntent && !discoveredMovies.length && intent.isUpcoming) {
+    // Broaden upcoming query without language constraint if narrow language had 0 future hits
+    discoveredMovies = await discoverFromIntent({ ...intent, lang: null, genres: [] });
+  }
 
   // Build clean history WITHOUT duplicating the current message and without starting with 'model'
   const contents = [];
@@ -220,25 +281,36 @@ export async function aiChatResponse(message, history = []) {
   }
   contents.push({ role: 'user', parts: [{ text: message }] });
 
-  const [geminiReply, discoveredMovies] = await Promise.all([
-    callGemini({
-      contents,
-      systemInstruction: CHAT_SYSTEM,
-      temperature: 0.7,
-      maxTokens: 320,
-    }).catch(() => null),
-    hasDiscoverIntent ? discoverFromIntent(intent) : Promise.resolve([]),
-  ]);
+  // Inject TODAY's date + LIVE TMDB catalog into system instruction so Gemini NEVER hallucinates old movies
+  let systemInstruction = `${CHAT_SYSTEM}\nToday's date: ${todayStr}.`;
+  if (userLang) {
+    systemInstruction += `\nUser's selected app language code: ${userLang}.`;
+  }
+  if (discoveredMovies.length) {
+    const liveList = discoveredMovies
+      .map(
+        (m, i) =>
+          `${i + 1}. "${m.title || m.name}" (${m.release_date || m.first_air_date || 'TBA'}, lang: ${m.original_language || 'n/a'}, rating: ${m.vote_average ? Number(m.vote_average).toFixed(1) : 'TBA'})`
+      )
+      .join('\n');
+    systemInstruction += `\n\nLIVE TMDB RESULTS (use ONLY these movies, wrap titles in **bold**, mention release dates if upcoming):\n${liveList}`;
+  }
+
+  const geminiReply = await callGemini({
+    contents,
+    systemInstruction,
+    temperature: discoveredMovies.length ? 0.45 : 0.7,
+    maxTokens: 320,
+  }).catch(() => null);
 
   let reply = geminiReply || '';
   let movies = [];
 
-  if (reply) {
-    movies = await resolveBoldTitles(reply, intent.lang).catch(() => []);
-  }
-
-  if (!movies.length && discoveredMovies.length) {
+  // Always prefer LIVE TMDB discovered movies directly so cards are 100% live & accurate
+  if (discoveredMovies.length) {
     movies = discoveredMovies;
+  } else if (reply) {
+    movies = await resolveBoldTitles(reply, intent.lang || userLang).catch(() => []);
   }
 
   if (!movies.length) {
@@ -281,7 +353,8 @@ export async function aiChatResponse(message, history = []) {
 
   if (!reply && movies.length) {
     const labelParts = [];
-    if (intent.isTopRated) labelParts.push('best');
+    if (intent.isUpcoming) labelParts.push('upcoming high-hype');
+    else if (intent.isTopRated) labelParts.push('best');
     else if (intent.isLatest) labelParts.push('latest');
     if (intent.genres.length) labelParts.push(intent.genres.map((g) => g.label).join(' & '));
     if (intent.langLabel) labelParts.push(intent.langLabel);
@@ -290,11 +363,14 @@ export async function aiChatResponse(message, history = []) {
 
     const names = movies
       .slice(0, 5)
-      .map((m) => `**${m.title || m.name}**`)
+      .map((m) => {
+        const rd = m.release_date || m.first_air_date;
+        return intent.isUpcoming && rd ? `**${m.title || m.name}** (${rd})` : `**${m.title || m.name}**`;
+      })
       .join(', ');
-    reply = `Here are top ${labelParts.join(' ')} you should watch: ${names}. Tap any card below for trailer & details! 🎬`;
+    reply = `Here are live ${labelParts.join(' ')} from TMDB: ${names}. Tap any card below for details & trailer! 🎬`;
   } else if (!reply) {
-    reply = "I'm CineMantra AI! Try asking: 'suggest me best action movies in Hollywood' or 'best Telugu movies'. 🎬";
+    reply = "I'm CineMantra AI! Try asking: 'upcoming high hype movies', 'latest Telugu movies', or 'best action movies in Hollywood'. 🎬";
   }
 
   return { reply, movies: movies.slice(0, 6) };

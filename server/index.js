@@ -312,14 +312,199 @@ app.post('/api/movies/ott-providers', async (req, res) => {
   res.json({ ok: true, providers });
 });
 
-// ── Movie & TV Detail ────────────────────────────────────────
-function buildOttProvider(p, link) {
-  return {
-    id: p.provider_id,
-    name: p.provider_name || '',
-    logo: p.logo_path ? `/api/tmdb-img/w92${p.logo_path}` : null,
-    url: link,
-  };
+// ── Movie & TV Detail + Direct OTT Deep-Link Resolver ────────
+const OTT_DIRECT_CACHE = new Map();
+const OTT_DIRECT_TTL = 24 * 60 * 60 * 1000;
+
+const OTT_PLATFORM_RULES = [
+  {
+    match: (p) => [8, 1796].includes(p.id) || /netflix/i.test(p.name),
+    site: 'site:netflix.com/title OR site:netflix.com/in/title',
+    validUrl: /netflix\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?title\/\d+/i,
+    searchUrl: (q) => `https://www.netflix.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [119, 9, 10, 2100].includes(p.id) || /prime video|amazon video|amazon/i.test(p.name),
+    site: 'site:primevideo.com/detail',
+    validUrl: /primevideo\.com\/(?:region\/[a-z]+\/)?detail\/[A-Z0-9]+/i,
+    searchUrl: (q) => `https://www.primevideo.com/search/ref=atv_sr_sug_4?phrase=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [122, 337, 2336].includes(p.id) || /hotstar|jiohotstar|disney\+/i.test(p.name),
+    site: 'site:hotstar.com/in/movies OR site:hotstar.com/in/shows',
+    validUrl: /hotstar\.com\/[a-z]{2}\/(?:movies|shows)\//i,
+    searchUrl: (q) => `https://www.hotstar.com/in/explore?search_query=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [532, 1860].includes(p.id) || /\baha\b/i.test(p.name),
+    site: 'site:aha.video/movie OR site:aha.video/webseries',
+    validUrl: /aha\.video\/(?:movie|webseries|play)\//i,
+    searchUrl: (q) => `https://www.aha.video/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [232].includes(p.id) || /zee\s*5/i.test(p.name),
+    site: 'site:zee5.com/movies/details OR site:zee5.com/web-series/details',
+    validUrl: /zee5\.com\/(?:[a-z]{2}\/)?(?:movies|web-series)\/details\//i,
+    searchUrl: (q) => `https://www.zee5.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [237].includes(p.id) || /sonyliv|sony\s*liv/i.test(p.name),
+    site: 'site:sonyliv.com/movies OR site:sonyliv.com/shows',
+    validUrl: /sonyliv\.com\/(?:movies|shows)\//i,
+    searchUrl: (q) => `https://www.sonyliv.com/search?searchTerm=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [220].includes(p.id) || /jiocinema|jio\s*cinema/i.test(p.name),
+    site: 'site:jiocinema.com/movies OR site:jiocinema.com/tv-shows',
+    validUrl: /jiocinema\.com\/(?:movies|tv-shows)\//i,
+    searchUrl: (q) => `https://www.jiocinema.com/search/${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [309].includes(p.id) || /sun\s*nxt/i.test(p.name),
+    site: 'site:sunnxt.com',
+    validUrl: /sunnxt\.com\/.+(?:movie|series|detail)/i,
+    searchUrl: (q) => `https://www.sunnxt.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [2, 350].includes(p.id) || /apple\s*tv/i.test(p.name),
+    site: 'site:tv.apple.com',
+    validUrl: /tv\.apple\.com\/(?:[a-z]{2}\/)?(?:movie|show)\//i,
+    searchUrl: (q) => `https://tv.apple.com/in/search?term=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [3].includes(p.id) || /google play/i.test(p.name),
+    site: 'site:play.google.com/store/movies/details',
+    validUrl: /play\.google\.com\/store\/(?:movies|tv)\/details/i,
+    searchUrl: (q) => `https://play.google.com/store/search?q=${encodeURIComponent(q)}&c=movies`,
+  },
+  {
+    match: (p) => [192, 188].includes(p.id) || /youtube/i.test(p.name),
+    site: 'site:youtube.com/watch',
+    validUrl: /youtube\.com\/watch\?v=/i,
+    searchUrl: (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q + ' full movie')}`,
+  },
+  {
+    match: (p) => [515].includes(p.id) || /mx\s*player/i.test(p.name),
+    site: 'site:mxplayer.in/movie OR site:mxplayer.in/show',
+    validUrl: /mxplayer\.in\/(?:movie|show)\//i,
+    searchUrl: (q) => `https://www.mxplayer.in/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [11].includes(p.id) || /\bmubi\b/i.test(p.name),
+    site: 'site:mubi.com/en/films',
+    validUrl: /mubi\.com\/(?:[a-z]{2}\/)?films\//i,
+    searchUrl: (q) => `https://mubi.com/en/search/films?query=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => [561].includes(p.id) || /lionsgate/i.test(p.name),
+    site: 'site:lionsgateplay.com',
+    validUrl: /lionsgateplay\.com\/.+\/(?:movie|show|series)\//i,
+    searchUrl: (q) => `https://lionsgateplay.com/en/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => /etv\s*win/i.test(p.name),
+    site: 'site:etvwin.com/movies OR site:etvwin.com/shows',
+    validUrl: /etvwin\.com\/(?:movies|shows|original-shows)\//i,
+    searchUrl: (q) => `https://www.etvwin.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => /manorama\s*max/i.test(p.name),
+    site: 'site:manoramamax.com/movies OR site:manoramamax.com/shows',
+    validUrl: /manoramamax\.com\/(?:movies|shows)\//i,
+    searchUrl: (q) => `https://www.manoramamax.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => /hoichoi/i.test(p.name),
+    site: 'site:hoichoi.tv/movies OR site:hoichoi.tv/shows',
+    validUrl: /hoichoi\.tv\/(?:movies|shows)\//i,
+    searchUrl: (q) => `https://www.hoichoi.tv/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => /crunchyroll/i.test(p.name),
+    site: 'site:crunchyroll.com/series',
+    validUrl: /crunchyroll\.com\/(?:series|watch)\//i,
+    searchUrl: (q) => `https://www.crunchyroll.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => /hulu/i.test(p.name),
+    site: 'site:hulu.com/movie OR site:hulu.com/series',
+    validUrl: /hulu\.com\/(?:movie|series)\//i,
+    searchUrl: (q) => `https://www.hulu.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    match: (p) => /\bmax\b|hbo/i.test(p.name),
+    site: 'site:max.com/movies OR site:max.com/shows',
+    validUrl: /max\.com\/(?:movies|shows)\//i,
+    searchUrl: (q) => `https://play.max.com/search?q=${encodeURIComponent(q)}`,
+  },
+];
+
+async function resolveDirectOttUrl(provider, title, fallbackLink, isTV = false) {
+  const cleanTitle = String(title || '').trim();
+  const norm = { id: provider.provider_id, name: provider.provider_name || '' };
+  const rule = OTT_PLATFORM_RULES.find((r) => r.match(norm));
+
+  if (!rule || !cleanTitle) {
+    // Unknown platform: fall back cleanly to Google "watch on" link or TMDB link
+    return {
+      url: fallbackLink || `https://www.google.com/search?q=${encodeURIComponent(`${cleanTitle} watch on ${norm.name}`)}`,
+      is_direct: false,
+    };
+  }
+
+  const cacheKey = `${norm.id}:${cleanTitle.toLowerCase()}:${isTV ? 'tv' : 'm'}`;
+  const hit = OTT_DIRECT_CACHE.get(cacheKey);
+  if (hit && Date.now() - hit.ts < OTT_DIRECT_TTL) {
+    return hit.val;
+  }
+
+  // Try exact title page lookup via Serper (opens movie directly on OTT platform!)
+  try {
+    const q = `"${cleanTitle}" ${isTV ? 'series' : 'movie'} ${rule.site}`;
+    const data = await serperSearch(q, 5);
+    const organic = data?.organic || [];
+    const exactMatch = organic.find((item) => item?.link && rule.validUrl.test(item.link));
+    if (exactMatch?.link) {
+      const val = { url: exactMatch.link, is_direct: true };
+      OTT_DIRECT_CACHE.set(cacheKey, { ts: Date.now(), val });
+      return val;
+    }
+  } catch {
+    // Fall through cleanly to direct platform search URL
+  }
+
+  const val = { url: rule.searchUrl(cleanTitle), is_direct: false };
+  OTT_DIRECT_CACHE.set(cacheKey, { ts: Date.now(), val });
+  return val;
+}
+
+async function buildOttProviders(list, title, fallbackLink, isTV = false) {
+  const items = Array.isArray(list) ? list : [];
+  return Promise.all(
+    items.map(async (p, idx) => {
+      // Resolve top 6 via Serper exact lookup; rest get instant platform search URL
+      const resolved =
+        idx < 6
+          ? await resolveDirectOttUrl(p, title, fallbackLink, isTV)
+          : (() => {
+              const rule = OTT_PLATFORM_RULES.find((r) =>
+                r.match({ id: p.provider_id, name: p.provider_name || '' })
+              );
+              return {
+                url: rule ? rule.searchUrl(title || '') : fallbackLink,
+                is_direct: false,
+              };
+            })();
+      return {
+        id: p.provider_id,
+        name: p.provider_name || '',
+        logo: p.logo_path ? `/api/tmdb-img/w92${p.logo_path}` : null,
+        url: resolved.url,
+        fallback_url: fallbackLink,
+        is_direct: resolved.is_direct,
+      };
+    })
+  );
 }
 
 function extractRegion(providersData) {
@@ -359,12 +544,18 @@ app.get('/api/movie/:movieId', async (req, res) => {
 
 app.get('/api/movie/:movieId/streaming', async (req, res) => {
   const movieId = Number(req.params.movieId);
-  const raw = await getWatchProviders(movieId);
+  const [raw, details] = await Promise.all([
+    getWatchProviders(movieId),
+    getMovieDetails(movieId).catch(() => null),
+  ]);
+  const title = details?.title || details?.original_title || '';
   const { region, country } = extractRegion(raw);
-  const link = region?.link || 'https://www.justwatch.com/in/search?q=movie';
-  const stream = (region?.flatrate || []).map((p) => buildOttProvider(p, link));
-  const rent = (region?.rent || []).map((p) => buildOttProvider(p, link));
-  const buy = (region?.buy || []).map((p) => buildOttProvider(p, link));
+  const link = region?.link || `https://www.justwatch.com/in/search?q=${encodeURIComponent(title || 'movie')}`;
+  const [stream, rent, buy] = await Promise.all([
+    buildOttProviders(region?.flatrate, title, link, false),
+    buildOttProviders(region?.rent, title, link, false),
+    buildOttProviders(region?.buy, title, link, false),
+  ]);
   res.json({ ok: true, stream, rent, buy, country, link, youtube_provider: null });
 });
 
@@ -426,15 +617,21 @@ app.get('/api/tv/:tvId', async (req, res) => {
 
 app.get('/api/tv/:tvId/streaming', async (req, res) => {
   const tvId = Number(req.params.tvId);
-  const raw = await getTVWatchProviders(tvId);
+  const [raw, tvCore, videos] = await Promise.all([
+    getTVWatchProviders(tvId),
+    getTVCore(tvId).catch(() => null),
+    getTVVideos(tvId),
+  ]);
+  const title = tvCore?.details?.name || tvCore?.details?.title || '';
   const { region, country } = extractRegion(raw);
-  const link = region?.link || 'https://www.justwatch.com/in/search?q=series';
-  const stream = (region?.flatrate || []).map((p) => buildOttProvider(p, link));
-  const rent = (region?.rent || []).map((p) => buildOttProvider(p, link));
-  const buy = (region?.buy || []).map((p) => buildOttProvider(p, link));
+  const link = region?.link || `https://www.justwatch.com/in/search?q=${encodeURIComponent(title || 'series')}`;
+  const [stream, rent, buy] = await Promise.all([
+    buildOttProviders(region?.flatrate, title, link, true),
+    buildOttProviders(region?.rent, title, link, true),
+    buildOttProviders(region?.buy, title, link, true),
+  ]);
 
   let youtube_provider = null;
-  const videos = await getTVVideos(tvId);
   const ytAll = (videos?.results || []).filter((v) => v.site === 'YouTube');
   const best =
     ytAll.find((v) => v.type === 'Trailer' && v.name?.toLowerCase().includes('official')) ||
@@ -488,7 +685,11 @@ app.post('/api/ai/chat', async (req, res) => {
   const message = String(req.body?.message || '').trim();
   if (!message) return res.status(400).json({ ok: false, error: 'message required' });
   try {
-    const result = await aiChatResponse(message, req.body?.history || []);
+    const result = await aiChatResponse(
+      message,
+      req.body?.history || [],
+      req.body?.lang || null
+    );
     res.json({ ok: true, ...result });
   } catch (e) {
     console.error('[AIChat Route Error]', e);

@@ -410,7 +410,7 @@ export default function MovieDetailPage() {
       href={provider.url || '#'}
       target="_blank"
       rel="noopener noreferrer"
-      title={provider.name}
+      title={`Open ${details?.title || 'movie'} on ${provider.name}`}
     >
       <div className="ott-logo-wrap">
         {isYt ? (
@@ -430,7 +430,9 @@ export default function MovieDetailPage() {
         )}
       </div>
       <div className="ott-card-name">{provider.name}</div>
-      <div className={`ott-card-action ${actionClass}`}>{actionLabel}</div>
+      <div className={`ott-card-action ${actionClass}`}>
+        {actionLabel} ↗
+      </div>
     </a>
   );
 
