@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import {
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   onAuthStateChanged,
   createUserWithEmailAndPassword,
@@ -21,6 +23,41 @@ const EMAIL_ERROR_MAP = {
   'auth/operation-not-allowed': 'Email login not enabled in Firebase console',
 };
 
+function formatGoogleError(err) {
+  const code = err?.code || '';
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not authorized in Firebase Auth settings. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Google Sign-In is disabled in Firebase Console. Enable it under Authentication → Sign-in method.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error. Check your mobile internet connection.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'Browser storage/cookies are blocked. Enable cookies or open in Chrome/Safari.';
+  }
+  return `Google sign-in failed (${code || 'unknown'}). Try Chrome/Safari or Email login.`;
+}
+
+function isInAppBrowser() {
+  if (typeof navigator === 'undefined') return false;
+  return /FBAN|FBAV|Instagram|WhatsApp|Line|Snapchat|Twitter|Telegram|wv\)/i.test(
+    navigator.userAgent || ''
+  );
+}
+
+function shouldPreferRedirect() {
+  if (typeof window === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+  return isIOS && isStandalone;
+}
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
@@ -28,6 +65,11 @@ export function AuthProvider({ children }) {
   const [authReady, setAuthReady] = useState(false);
 
   useEffect(() => {
+    // Complete redirect sign-in on mobile/PWA if returning from Google OAuth
+    getRedirectResult(auth).catch((e) => {
+      if (e?.code) console.warn('[Auth] Redirect result error:', e.code);
+    });
+
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser || null);
       const uid = firebaseUser ? firebaseUser.uid : 'local';
@@ -43,12 +85,38 @@ export function AuthProvider({ children }) {
   }, []);
 
   const loginWithGoogle = useCallback(async () => {
+    if (isInAppBrowser()) {
+      return {
+        ok: false,
+        error: 'Google login is blocked inside WhatsApp/Instagram browser. Tap ⋮ → Open in Chrome/Safari.',
+      };
+    }
+
     try {
+      if (shouldPreferRedirect()) {
+        await signInWithRedirect(auth, googleProvider);
+        return { ok: true, redirecting: true };
+      }
       await signInWithPopup(auth, googleProvider);
       return { ok: true };
     } catch (e) {
-      if (e.code === 'auth/popup-closed-by-user') return { ok: false, cancelled: true };
-      return { ok: false, error: 'Google sign-in failed. Try again.' };
+      const code = e?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { ok: false, cancelled: true };
+      }
+      // Mobile browsers / PWAs often block popups — smoothly fall back to redirect flow
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return { ok: true, redirecting: true };
+        } catch (reErr) {
+          return { ok: false, error: formatGoogleError(reErr) };
+        }
+      }
+      return { ok: false, error: formatGoogleError(e) };
     }
   }, []);
 

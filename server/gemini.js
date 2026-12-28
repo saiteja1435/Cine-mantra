@@ -77,17 +77,17 @@ export function parseJsonSafe(raw) {
   }
 }
 
-const CHAT_SYSTEM = `You are CineMantra AI, a warm, natural, cinema-loving assistant for the CineMantra app.
-You ONLY discuss movies, web series, actors, directors, OTT platforms, trailers, and cinema.
+const CHAT_SYSTEM = `You are CineMantra AI, a warm, witty, friendly conversational assistant inside the CineMantra app.
+You can chat naturally about ANYTHING (general conversation, greetings, jokes, daily life, tech, study tips, advice, fun banter) AND you are also a cinema expert (movies, web series, actors, directors, OTT platforms, trailers, plots).
 - Match the user's exact language and tone:
-  * If they write Tenglish (e.g. "cheppu", "kavali", "manchi", "lanti", "naku"), reply naturally in friendly Tenglish.
+  * If they write Tenglish (e.g. "ela unnav", "em chesthunnav", "cheppu", "kavali", "manchi", "lanti", "naku"), reply naturally in friendly Tenglish.
   * If they write Telugu script, reply in Telugu.
   * If they write Hindi/Hinglish, reply in Hindi/Hinglish.
   * Otherwise reply in crisp, friendly English.
-- Understand casual natural language, typos, moods ("bore kodthundhi", "feel-good", "late night"), comparisons ("RRR lanti"), OTT requests ("Netflix lo"), and movie Q&A ("ending explain chey").
-- Keep replies concise (under 140 words) and wrap EVERY movie/show title in **bold**.
-- CRITICAL: When LIVE TMDB DATA is provided, ONLY recommend movies from that live list with their real release dates/ratings. Do NOT swap them for old movies from memory.
-- If non-cinema, politely redirect to cinema in the user's language style.`;
+- Keep replies concise, helpful, and natural (under 140 words).
+- For casual/general conversation, just chat like a smart friend — do NOT force movie recommendations unless the user asks about movies.
+- For cinema questions, wrap EVERY movie/show title in **bold**.
+- CRITICAL: When LIVE TMDB DATA is provided, ONLY recommend movies from that live list with their real release dates/ratings. Do NOT swap them for old movies from memory.`;
 
 const OTT_PROVIDER_IDS = {
   netflix: '8',
@@ -206,11 +206,37 @@ function parseChatIntentFallback(message) {
   // Detect Q&A about a movie ending/plot/cast/director
   const isQA = /\b(explain|ending|climax|story|plot|who directed|who is|meaning|review|verdict|worth watching|box office|ardham|cheppu gurinchi|gurinchi)\b/i.test(qLow);
 
+  // Casual greetings / general conversation should stay in pure 'chat' mode (no random movie cards!)
+  const isGeneralChat =
+    /^(hi+|hlo+|hello+|hey+|hai+|namaste|good ?(morning|afternoon|evening|night)|gm|gn|bye+|tq|thanks?|thank ?you|ok+|okay|cool|nice|super|haha+|lol|wow|hmm+|yo|sup|whats? ?up)\b/i.test(
+      qLow
+    ) ||
+    /\b(how ?are ?you|ela ?unnav|ela ?unnaru|em ?chesthunnav|em ?chestunnav|who ?are ?you|what ?is ?your ?name|nuvvu ?evaru|peru ?enti|tell ?me ?a ?joke|joke ?cheppu|bore ?kottadam|how ?is ?the ?day)\b/i.test(
+      qLow
+    );
+  const mentionsCinemaWord = /\b(movie|movies|film|films|cinema|series|show|shows|ott|trailer|actor|hero|director|rating)\b/i.test(
+    qLow
+  );
+
   let mode = 'chat';
-  if (referenceTitle && !isQA) mode = 'similar';
-  else if (isQA) mode = 'movie_qa';
-  else if (langMatch || ottMatch || matchedGenres.length || isUpcoming || isTopRated || isLatest || explicitYear) {
+  if (isGeneralChat && !mentionsCinemaWord && !langMatch && !ottMatch && !matchedGenres.length && !isUpcoming) {
+    mode = 'chat';
+  } else if (referenceTitle && !isQA) {
+    mode = 'similar';
+  } else if (isQA && mentionsCinemaWord) {
+    mode = 'movie_qa';
+  } else if (langMatch || ottMatch || matchedGenres.length || isUpcoming || isTopRated || isLatest || explicitYear) {
     mode = 'discover';
+  } else if (mentionsCinemaWord) {
+    // Only treat as a movie title search when the user actually refers to a movie/film/series
+    const stripped = String(message || '')
+      .replace(/\b(movie|movies|film|films|web ?series|series|about|tell|me|show|find|search|watch|link|where|to|please|plz|gurinchi|cheppu)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (stripped.length >= 2 && stripped.split(' ').length <= 4) {
+      mode = 'title';
+      referenceTitle = stripped;
+    }
   }
 
   return {
@@ -239,7 +265,7 @@ async function planWithGemini(message, history = [], userLang = null) {
     .map((h) => `${h.role === 'user' ? 'User' : 'AI'}: ${String(h.text || '').slice(0, 120)}`)
     .join('\n');
 
-  const plannerPrompt = `Analyze this user cinema query (may be English, Tenglish, Telugu, Hindi, casual slang, or typos) and return ONLY compact JSON.
+  const plannerPrompt = `Analyze this user message (may be English, Tenglish, Telugu, Hindi, casual slang, or typos) and return ONLY compact JSON.
 Today's date: ${todayStr}
 Active app language code: ${userLang || 'te'}
 Recent context:
@@ -249,7 +275,7 @@ User message: "${message}"
 
 Return JSON with exact keys:
 {
-  "mode": "discover" | "similar" | "person" | "movie_qa" | "chat",
+  "mode": "discover" | "title" | "similar" | "person" | "movie_qa" | "chat",
   "lang": "en"|"te"|"hi"|"ta"|"ml"|"kn"|"bn"|"mr"|"ko"|"ja"|null,
   "genres": ["action"|"comedy"|"horror"|"romance"|"thriller"|"crime"|"sci-fi"|"drama"|"family"|"adventure"|"fantasy"|"animation"|"war"|"history"],
   "ott": "netflix"|"prime"|"hotstar"|"aha"|"zee5"|"sonyliv"|"jiocinema"|"sunnxt"|"mubi"|null,
@@ -261,6 +287,8 @@ Return JSON with exact keys:
   "person_name": string|null
 }
 Rules:
+- General conversation, greetings, jokes, non-cinema questions, tech/study/life chat ("hi", "ela unnav", "em chesthunnav", "tell me a joke", "how to focus on study", "good night") -> mode: "chat", reference_title: null, person_name: null, genres: [], lang: null.
+- Specific movie/show name queries (e.g. "om movie", "OG movie", "Salaar", "Mirchi", "Up", "It", "Kalki") -> mode: "title", reference_title: exact title WITHOUT the word "movie".
 - "upcomming", "high hype", "most awaited", "next release" -> time_scope: "upcoming", mode: "discover" (or "person" if actor/director named).
 - "RRR lanti movies", "movies like Interstellar" -> mode: "similar", reference_title: movie name.
 - "Prabhas upcoming", "Nani best movies", "Rajamouli films" -> mode: "person", person_name: name.
@@ -290,7 +318,7 @@ Rules:
     : 'any';
 
   return {
-    mode: ['discover', 'similar', 'person', 'movie_qa', 'chat'].includes(parsed.mode)
+    mode: ['discover', 'title', 'similar', 'person', 'movie_qa', 'chat'].includes(parsed.mode)
       ? parsed.mode
       : 'discover',
     lang: langMatch?.code || null,
@@ -470,8 +498,66 @@ async function fetchPersonMovies(personName, intent) {
   }
 }
 
+async function searchMoviesByTitleStrict(rawTitle, langHint = null) {
+  const title = String(rawTitle || '').trim();
+  if (title.length < 2) return [];
+  const qLow = title.toLowerCase();
+  const wordRegex = new RegExp(`\\b${qLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+
+  try {
+    const [mRes, tvRes] = await Promise.all([
+      tmdbFetch('/search/movie', { query: title, language: 'en-US', include_adult: 'false', page: 1 }).catch(() => ({ results: [] })),
+      tmdbFetch('/search/tv', { query: title, language: 'en-US', include_adult: 'false', page: 1 }).catch(() => ({ results: [] })),
+    ]);
+
+    const combined = [
+      ...(mRes.results || []).map((m) => ({ ...m, media_type: 'movie' })),
+      ...(tvRes.results || []).map((t) => ({ ...t, media_type: 'tv' })),
+    ];
+
+    const seen = new Set();
+    const matched = combined.filter((item) => {
+      if (!item?.id || !item.poster_path) return false;
+      const key = `${item.media_type}_${item.id}`;
+      if (seen.has(key)) return false;
+      const titles = [item.title, item.name, item.original_title, item.original_name]
+        .filter(Boolean)
+        .map((t) => String(t).trim());
+      // Strict word-boundary match so "om" matches "Om" / "Om Shanti Om" / "Om Bheem Bush", NOT "Tom" or "Avengers"!
+      const ok = titles.some((t) => t.toLowerCase() === qLow || wordRegex.test(t));
+      if (ok) seen.add(key);
+      return ok;
+    });
+
+    const scoreOf = (item) => {
+      const titles = [item.title, item.name, item.original_title, item.original_name]
+        .filter(Boolean)
+        .map((t) => String(t).trim().toLowerCase());
+      if (titles.some((t) => t === qLow)) return 4;
+      if (titles.some((t) => t.startsWith(`${qLow} `) || t.startsWith(`${qLow}:`))) return 3;
+      if (titles.some((t) => wordRegex.test(t))) return 2;
+      return 0;
+    };
+
+    matched.sort((a, b) => {
+      const sd = scoreOf(b) - scoreOf(a);
+      if (sd !== 0) return sd;
+      const la = langHint && a.original_language === langHint ? 1 : 0;
+      const lb = langHint && b.original_language === langHint ? 1 : 0;
+      if (lb !== la) return lb - la;
+      return (b.popularity || 0) - (a.popularity || 0);
+    });
+
+    return matched.slice(0, 6).map(enrichMovie);
+  } catch {
+    return [];
+  }
+}
+
 async function resolveTitleCard(title, langHint = null) {
   if (!title) return null;
+  const strict = await searchMoviesByTitleStrict(title, langHint);
+  if (strict.length) return strict[0];
   try {
     const data = await tmdbFetch('/search/movie', { query: title, language: 'en-US', page: 1 });
     const candidates = data.results || [];
@@ -513,18 +599,30 @@ export async function aiChatResponse(message, history = [], userLang = null) {
 
   // 2. Fetch LIVE TMDB data matching the understood intent
   let liveMovies = [];
-  if (intent.mode === 'similar' && intent.referenceTitle) {
+  if (intent.mode === 'title' && intent.referenceTitle) {
+    liveMovies = await searchMoviesByTitleStrict(intent.referenceTitle, intent.lang || userLang);
+  } else if (intent.mode === 'similar' && intent.referenceTitle) {
     liveMovies = await fetchSimilarMovies(intent.referenceTitle, intent.lang);
   } else if (intent.mode === 'person' && intent.personName) {
     liveMovies = await fetchPersonMovies(intent.personName, intent);
   } else if (intent.mode === 'discover') {
-    liveMovies = await discoverFromIntent(intent);
-    if (!liveMovies.length && intent.isUpcoming) {
-      liveMovies = await discoverFromIntent({ ...intent, lang: null, genres: [], ott: null });
-    }
-    if (!liveMovies.length && intent.ott) {
-      // Retry without OTT filter if TMDB region catalog had 0 entries for that combo
-      liveMovies = await discoverFromIntent({ ...intent, ott: null });
+    const hasFilter = Boolean(
+      intent.lang || intent.genres.length || intent.ott || intent.isUpcoming || intent.isLatest || intent.isTopRated || intent.year
+    );
+    if (hasFilter) {
+      liveMovies = await discoverFromIntent(intent);
+      if (!liveMovies.length && intent.isUpcoming) {
+        liveMovies = await discoverFromIntent({ ...intent, lang: null, genres: [], ott: null });
+      }
+      if (!liveMovies.length && intent.ott) {
+        liveMovies = await discoverFromIntent({ ...intent, ott: null });
+      }
+    } else {
+      // No actual filter was extracted — treat as a strict title search instead of returning global Avengers!
+      const stripped = fallbackIntent.referenceTitle || message.replace(/\b(movie|movies|film|films)\b/gi, '').trim();
+      if (stripped.length >= 2) {
+        liveMovies = await searchMoviesByTitleStrict(stripped, userLang);
+      }
     }
   } else if (intent.mode === 'movie_qa' && intent.referenceTitle) {
     const card = await resolveTitleCard(intent.referenceTitle, intent.lang || userLang);
@@ -566,38 +664,47 @@ export async function aiChatResponse(message, history = [], userLang = null) {
   let reply = geminiReply || '';
   let movies = liveMovies;
 
-  // If pure Q&A / chat mode returned bolded movie titles, attach live TMDB cards for them
-  if (!movies.length && reply) {
+  // Only attach bold-title movie cards or fallback searches when NOT in pure general conversation mode
+  if (!movies.length && reply && intent.mode !== 'chat') {
     movies = await resolveBoldTitles(reply, intent.lang || userLang).catch(() => []);
   }
 
-  // Final safety search fallback if both planner & direct search had zero cards
-  if (!movies.length && intent.mode !== 'movie_qa') {
+  // Final safety search fallback — strict title match FIRST (never hijack general chat!)
+  if (!movies.length && intent.mode !== 'movie_qa' && intent.mode !== 'chat') {
     const cleaned = message
       .replace(/\b(suggest|me|some|best|top|good|great|movies?|films?|about|tell|show|list|give|in|of|for|the|watch|recommend|please|plz|naku|cheppu|kavali|manchi|lanti|bore|kodthundhi|undha)\b/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
-    if (cleaned.length >= 3) {
-      movies = await fetchPersonMovies(cleaned, intent);
-      if (!movies.length) {
-        try {
-          const direct = await tmdbFetch('/search/movie', { query: cleaned, language: 'en-US', page: 1 });
-          movies = (direct.results || []).filter((m) => m.poster_path).slice(0, 6).map(enrichMovie);
-        } catch {
-          // ignore
+    if (cleaned.length >= 2) {
+      movies = await searchMoviesByTitleStrict(cleaned, intent.lang || userLang);
+      if (!movies.length && cleaned.length >= 4) {
+        const people = await searchPerson(cleaned);
+        const exactPerson = people.find((p) => {
+          const pn = (p.name || '').toLowerCase();
+          return pn === cleaned.toLowerCase() || pn.startsWith(`${cleaned.toLowerCase()} `);
+        });
+        if (exactPerson) {
+          movies = await fetchPersonMovies(exactPerson.name, intent);
         }
       }
     }
   }
 
-  if (!movies.length && intent.mode !== 'movie_qa') {
+  // Only fall back to trending when user explicitly asked for discovery (not general chat or specific title!)
+  if (!movies.length && intent.mode === 'discover') {
     movies = (await (intent.lang ? getLangPopular(intent.lang) : getTrendingMovies()).catch(() => []))
       .filter((m) => m.poster_path)
       .slice(0, 5);
   }
 
-  if (!reply && movies.length) {
+  if (!reply && intent.mode === 'title') {
+    reply = movies.length
+      ? `Found **${movies.map((m) => m.title || m.name).slice(0, 4).join('**, **')}**! Tap any card below for details & trailer. 🎬`
+      : `Sorry, "${intent.referenceTitle || message}" tho exact movie dorakaledhu. Spelling check chesi malli try cheyyandi! 🎬`;
+  } else if (!reply && intent.mode === 'chat') {
+    reply = "Hey! Nenu bagunnanu 😊 Em maatlaadukundham? Movies gurinchi kaakunda general chat kuda cheyyachu!";
+  } else if (!reply && movies.length) {
     const labelParts = [];
     if (intent.isUpcoming) labelParts.push('upcoming high-hype');
     else if (intent.isTopRated) labelParts.push('best');

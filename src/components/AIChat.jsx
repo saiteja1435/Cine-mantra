@@ -8,7 +8,7 @@ const CHAT_STORAGE_KEY = 'cm_ai_chat_history';
 
 const INITIAL_BOT_MSG = {
   role: 'bot',
-  text: "Hi! I'm **CineMantra AI** 🎬 Ask me anything naturally — English, Tenglish, or Hindi! (moods, OTT hits, *'RRR lanti movies'*, upcoming releases, or plot Q&A)",
+  text: "Hi! I'm **CineMantra AI** 🎬 Chat casually about anything (English, Tenglish, or Hindi) — or ask for movies, actors, OTT hits, upcoming releases & plot Q&A!",
   movies: [],
 };
 
@@ -336,7 +336,7 @@ export default function AIChat() {
           <input
             ref={inputRef}
             type="text"
-            placeholder={listening ? 'Listening...' : 'Ask in English, Tenglish, or Hindi...'}
+            placeholder={listening ? 'Listening...' : 'Chat anything or ask for movies...'}
             autoComplete="off"
             value={input}
             disabled={typing}
