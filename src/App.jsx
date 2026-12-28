@@ -14,6 +14,7 @@ import CelebritiesPage from './pages/CelebritiesPage';
 import PersonPage from './pages/PersonPage';
 import BookingPage from './pages/BookingPage';
 import MyBookingsPage from './pages/MyBookingsPage';
+import ProfilePage from './pages/ProfilePage';
 import OfflinePage from './pages/OfflinePage';
 
 export default function App() {
@@ -114,6 +115,7 @@ export default function App() {
               <Route path="/person/:personId" element={<PersonPage />} />
               <Route path="/book/:movieId" element={<BookingPage />} />
               <Route path="/my-bookings" element={<MyBookingsPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

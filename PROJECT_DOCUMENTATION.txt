@@ -1,0 +1,507 @@
+================================================================================
+                        CINEMANTRA — PROJECT DOCUMENTATION
+            Full-Stack Cinema Discovery & AI Companion Web Application
+================================================================================
+
+Repository  : https://github.com/saiteja1435/Cine-mantra
+Version     : 2.0.0 (React + Node.js Edition)
+Last Updated: 2026-12-24
+
+--------------------------------------------------------------------------------
+1. PROJECT OVERVIEW
+--------------------------------------------------------------------------------
+CineMantra is a full-stack, multi-language cinema discovery platform designed
+for exploring Movies, Web Series, OTT Availability, Celebrities, Release
+Calendars, Watchlists, Reviews, and Simulated Ticket Bookings — powered by
+TMDB, YouTube Data API v3, Serper Search, and Google Gemini AI.
+
+Key Highlights:
+  - Originally built with Python (Flask + Jinja2 + Vanilla JS) and fully
+    migrated to a modern React 18 + Vite 6 + Node.js Express architecture.
+  - Zero Python/Flask dependency in the active application.
+  - Dark obsidian cinema UI with crimson, amber, and violet accents.
+  - Complete app-wide language switching across 8 languages:
+    Telugu (te), Hindi (hi), English (en), Tamil (ta), Malayalam (ml),
+    Kannada (kn), Bengali (bn), and Marathi (mr).
+  - Serverless-ready for free deployment on Vercel (zero credit card required)
+    as well as Render.com or local single-server hosting.
+
+
+--------------------------------------------------------------------------------
+2. TECHNOLOGY STACK
+--------------------------------------------------------------------------------
+FRONTEND:
+  - React 18.3.1 (Functional Components, Hooks, Context API)
+  - Vite 6.0.7 (Fast dev server, HMR, optimized production bundling)
+  - React Router DOM 6.28.0 (SPA client-side routing)
+  - Firebase JS SDK 11.10.0 (Authentication: Google Sign-In & Email/Password)
+  - Custom CSS3 Design System (19 modular stylesheets, dark/light themes)
+  - Web Speech API (Voice search with te-IN recognition)
+  - Progressive Web App (PWA manifest.json + Service Worker sw.js)
+
+BACKEND:
+  - Node.js (>= 20.0.0; built-in node:sqlite available on Node >= 22.13)
+  - Express 4.21.2 (REST API, TMDB image proxy, static SPA serving)
+  - dotenv 16.4.7 (Environment variable loading)
+  - concurrently 9.1.2 (Runs Express API and Vite dev server together)
+
+DATABASE:
+  - SQLite (cinemantra.db) via Node.js built-in node:sqlite (DatabaseSync)
+  - Zero native C++ addons required for local SQLite access
+  - Serverless fallback: automatically uses /tmp/cinemantra.db on Vercel, or
+    safe in-memory storage if node:sqlite is unavailable in the runtime
+
+EXTERNAL APIs & SERVICES:
+  - TMDB API v3           : Movies, TV/Web Series, credits, images, OTT
+                            watch providers, calendars, person search & credits
+  - Google Gemini REST API: AI Chat assistant, AI Review Summaries, AI
+                            Recommendations, Movie Comparison, Taste Profile
+                            (Model fallback: gemini-2.0-flash ->
+                             gemini-1.5-flash -> gemini-1.5-flash-8b)
+  - YouTube Data API v3   : Official trailers, teasers, songs, interviews,
+                            behind-the-scenes, featurettes, deleted scenes
+  - Serper Google Search  : Latest movie reviews, news, and articles
+  - Firebase Auth         : User authentication (Google OAuth & Email/Password)
+
+DEPLOYMENT & VERSION CONTROL:
+  - Git & GitHub          : https://github.com/saiteja1435/Cine-mantra
+  - Vercel                : api/index.js + vercel.json (SPA + Serverless API)
+  - Render.com            : render.yaml (Single Node.js Web Service blueprint)
+  - Netlify (optional)    : netlify.toml (Static frontend + API proxy template)
+
+
+--------------------------------------------------------------------------------
+3. SYSTEM ARCHITECTURE
+--------------------------------------------------------------------------------
+High-Level Flow:
+
+  +-------------------------------------------------------------------+
+  |                      USER BROWSER (React SPA)                     |
+  |  Pages, Components, AuthContext, AppContext, Voice Search, PWA    |
+  +-------------------------------+-----------------------------------+
+                                  |
+                     HTTPS / REST | (/api/*, X-User-ID header)
+                                  v
+  +-------------------------------------------------------------------+
+  |               NODE.JS + EXPRESS API (server/index.js)             |
+  |  - Local Dev : Vite (:5173) proxies /api/* -> Express (:5001)     |
+  |  - Local Prod: Express (:5001) serves dist/ + /api/*              |
+  |  - Vercel    : api/index.js exports Express app as serverless fn  |
+  +-------+---------------+---------------+---------------+-----------+
+          |               |               |               |
+          v               v               v               v
+   +-------------+ +-------------+ +-------------+ +------------------+
+   |   TMDB API  | | Gemini API  | | YouTube API | | Serper Search    |
+   | + Img Proxy | | (AI Engine) | | (Trailers)  | | (News/Reviews)   |
+   | (LRU Cache) | | + NLP Parser| | (10m Cache) | | (10m Cache)      |
+   +-------------+ +-------------+ +-------------+ +------------------+
+          |
+          v
+   +-------------------------------------------------------------------+
+   |                  SQLITE DATABASE (server/db.js)                   |
+   |  Tables: watchlist, recent, user_preferences, search_history,     |
+   |          user_reviews, bookings                                   |
+   +-------------------------------------------------------------------+
+
+Folder Structure:
+  cinemantra/
+  ├── api/
+  │   └── index.js                # Vercel serverless entry exporting Express app
+  ├── server/
+  │   ├── index.js                # Express routes, image proxy, SPA fallback
+  │   ├── db.js                   # SQLite (node:sqlite) + serverless fallback
+  │   ├── tmdb.js                 # TMDB client, caching, recommendations, search
+  │   ├── gemini.js               # Gemini REST client + NLP intent parser
+  │   ├── youtube.js              # YouTube Data API v3 client + caching
+  │   └── serper.js               # Serper news & review aggregator
+  ├── src/
+  │   ├── main.jsx                # React root, CSS imports, Service Worker reg
+  │   ├── App.jsx                 # React Router route definitions
+  │   ├── context/
+  │   │   ├── AppContext.jsx      # Theme, lang, sidebar, toasts, compare, modal
+  │   │   └── AuthContext.jsx     # Firebase Auth state & sign-in/out methods
+  │   ├── utils/
+  │   │   ├── api.js              # fetchJSON/postJSON with X-User-ID header
+  │   │   └── constants.js        # Genres, languages, celeb lists, helpers
+  │   ├── components/
+  │   │   ├── Layout.jsx          # Header + Sidebar + Outlet + global widgets
+  │   │   ├── Header.jsx          # Brand, search+voice, trends, lang, auth
+  │   │   ├── Sidebar.jsx         # Independently scrollable navigation drawer
+  │   │   ├── HeroSlider.jsx      # Blockbuster banner + in-page trailer modal
+  │   │   ├── HorizontalRow.jsx   # Scrollable rows + Top 10 ranked layout
+  │   │   ├── MovieCard.jsx       # Poster, gold rating badge, OTT pill, actions
+  │   │   ├── AIChat.jsx          # Floating AI chatbot with poster cards
+  │   │   ├── SurpriseMe.jsx      # 3D dice randomizer across multi-lang pools
+  │   │   ├── CompareSidebar.jsx  # Side-by-side movie comparator + Gemini AI
+  │   │   ├── AuthModal.jsx       # Google + Email/Password login/signup modal
+  │   │   ├── VideoModal.jsx      # Embedded YouTube trailer player modal
+  │   │   ├── Lightbox.jsx        # Fullscreen gallery image viewer
+  │   │   ├── ShareSheet.jsx      # WhatsApp, X/Twitter, copy link sheet
+  │   │   ├── SplashScreen.jsx    # First-session animated clapperboard splash
+  │   │   ├── PWAInstallBanner.jsx# Amber-bordered install prompt card
+  │   │   ├── OfflineBar.jsx      # Live online/offline top status bar
+  │   │   ├── ToastContainer.jsx  # Floating toast notification stack
+  │   │   ├── Footer.jsx          # Site footer links & attribution
+  │   │   └── Icons.jsx           # Reusable inline SVG icon components
+  │   ├── pages/                  # 13 page components (listed in Section 5)
+  │   └── styles/                 # 19 modular CSS files + reference-theme.css
+  ├── public/
+  │   ├── manifest.json           # PWA manifest
+  │   ├── sw.js                   # Service Worker (cache-first / network-first)
+  │   └── static/images/          # App icons, placeholder.svg, mock assets
+  ├── index.html                  # Vite HTML entry
+  ├── vite.config.js              # Vite config + /api proxy to :5001
+  ├── package.json                # Dependencies, scripts, Node engine req
+  ├── render.yaml                 # Render.com deployment blueprint
+  ├── vercel.json                 # Vercel SPA + serverless routing config
+  ├── netlify.toml                # Netlify SPA + API proxy template
+  ├── .env.example                # Safe environment variable template
+  ├── .gitignore                  # Excludes .env, node_modules, dist, logs
+  └── PROJECT_DOCUMENTATION.txt   # This documentation file
+
+
+--------------------------------------------------------------------------------
+4. COMPLETE FEATURE LIST
+--------------------------------------------------------------------------------
+A. HOME & DISCOVERY
+   - Full-bleed rounded Hero Banner with blockbuster badge, rating badge,
+     overview, slide arrows/dots, auto-rotation, and in-page Watch Trailer
+     playback via VideoModal.
+   - Quick Action Pill Bar (Home, Trending, Top Rated, New Releases, Upcoming,
+     History, Surprise Me, Watch Later, Favorites).
+   - Trending Today row (LIVE NOW badge) strictly matching selected language.
+   - Top 10 Movies Today row with giant hollow outlined rank numbers (1-10)
+     and vertical poster cards.
+   - Color-coded OTT badges on cards (Netflix, Prime Video, Aha, Hotstar, Zee5,
+     SonyLIV) with "Streams on <Provider>" subtitle.
+   - Actor Birthdays Today strip.
+   - Genre rows: Action, Thriller, Comedy, Romance, Crime, Horror, Family,
+     Classics, Web Series, and OTT Trending — all reacting dynamically to the
+     selected language.
+   - Personal rows (shown when items exist): Continue Watching, Recently
+     Viewed, My Favorites, My Watchlist.
+
+B. MULTI-LANGUAGE GLOBAL SWITCHING (8 Languages)
+   - Switching language in the header updates: Hero Banner, Trending Today,
+     Top 10 Movies, OTT Trending, all genre rows, all 10 Web Series rows,
+     Browse pages, Calendar, Celebrities lists, and trending hashtags strip.
+
+C. SMART & STRICT SEARCH
+   - Live search dropdown in Header with Cmd/Ctrl+K keyboard shortcut.
+   - Voice Search via browser SpeechRecognition (te-IN).
+   - Strict title matching on Search page & dropdown: only movies/series whose
+     title matches the keyword are displayed (ranked: exact -> starts-with ->
+     contains -> popularity), preventing unrelated actor credits from hijacking
+     movie searches (e.g., searching "mirchi" shows Mirchi 2013 #1, not
+     unrelated actor films).
+   - Falls back to actor/director filmography only when no movie title matches.
+   - Explicit genre/discover queries (e.g., "action movies", "trending").
+
+D. MOVIE & WEB SERIES DETAIL PAGES
+   - Full backdrop, poster, metadata badges, overview, original title, language,
+     and production companies/networks.
+   - Embedded official YouTube trailer + tabbed Video Gallery (Behind The
+     Scenes, Featurettes, Cast Interviews, Deleted Scenes, Movie Songs).
+   - AI Review Summary (Gemini): sentiment badge, score estimate, pros, cons,
+     highlights, audience verdict, recommended audience chips.
+   - Latest Reviews & News (Serper).
+   - Behind-the-camera crew & clickable Cast carousel (links to Person page).
+   - Where to Watch OTT section (India -> US fallback, Stream/Rent/Buy groups,
+     JustWatch link).
+   - Image Gallery with fullscreen Lightbox preview.
+   - Grouped Recommendations strictly filtered to SAME LANGUAGE & SAME GENRE:
+     Similar Movies, Same Genre, Same Actor, Same Director.
+   - AI Recommended For You carousel using same-language/same-genre candidates.
+   - CineMantra User Reviews: 1-10 star rating form (requires login), average
+     rating stats, update existing review, review list.
+   - Web Series Detail adds Seasons grid linked directly to OTT streaming URLs.
+   - Watchlist toggle, Favorite toggle, Share Sheet (WhatsApp, X, Copy Link).
+
+E. CELEBRITIES & PERSON PROFILES
+   - Language-aware Celebrities directory: Heroes, Heroines, Directors, Singers
+     with category filter tabs.
+   - Concurrency-limited batched API fetching + client cache to avoid TMDB 429
+     rate limits.
+   - Uniform circular avatars (112x112 desktop, 86x86 mobile) served via the
+     cached Node image proxy.
+   - Person Detail page: blurred backdrop, portrait profile card, popularity
+     badge, expandable biography, TMDB link, share button, and compact
+     Filmography grid with tabs (All, Telugu, Web Series, Upcoming) & sorting
+     (Newest, Oldest, Highest Rated, Most Popular).
+
+F. AI CHATBOT ASSISTANT (ASK CINEMANTRA AI)
+   - Floating bottom-right violet-pink pill + scrollable chat window.
+   - Understands natural language queries (e.g., "suggest me best action movies
+     in Hollywood", "top Telugu thrillers", "latest Tamil comedy").
+   - Combines Google Gemini REST API with a built-in NLP Intent Parser
+     (detects language/industry, genres, top-rated/latest, year, TV vs movie)
+     so real live TMDB movie recommendations work even if Gemini hits quota.
+   - Renders clickable mini movie poster cards (poster + title + year + rating)
+     inside chat replies.
+   - Properly normalized Gemini conversation turns (starts with user role,
+     alternates roles, no duplicate current message).
+
+G. INTERACTIVE TOOLS & UTILITIES
+   - Movie Compare Drawer (CompareSidebar + FAB): pick any 2 movies, view
+     side-by-side poster/rating/votes/popularity/runtime/language bars, crown
+     winner, and Gemini AI analysis + verdict.
+   - Surprise Me: floating orange 3D dice button preloading titles from
+     multi-language pools and navigating randomly to a movie or web series.
+   - Cinema Calendar: monthly calendar grid displaying releases by date for
+     the selected language with clickable day detail cards.
+   - Watchlist & Favorites Manager: search, status filters (All, Watching,
+     Completed, Favorites), sort dropdown, mark watched, favorite, personal
+     1-10 rating modal, personal notes modal, remove confirmation modal, AI
+     Taste Profile card, and personalized recommendations rows.
+   - Simulated Ticket Booking Flow (4 steps): Show (date/theater/time) ->
+     Interactive Seat Map (Silver ₹150, Gold ₹220, Platinum ₹350, max 8 seats)
+     -> Confirm (name & phone validation) -> Confirmation Ticket + My Bookings
+     page with cancellation.
+   - Authentication: Firebase Auth modal (Google Sign-In & Email/Password
+     Sign Up / Sign In) + user profile dropdown.
+   - PWA & Offline Support: Install banner card, Service Worker caching,
+     online/offline status bar, and dedicated /offline page reading cached
+     localStorage items.
+
+
+--------------------------------------------------------------------------------
+5. FRONTEND ROUTES (13 PAGE COMPONENTS)
+--------------------------------------------------------------------------------
+  Route                         Component               Description
+  ----------------------------  ----------------------  ------------------------
+  /                             HomePage.jsx            Hero, Top 10, all rows
+  /movies                       BrowsePage.jsx          Popular movies grid
+  /trending                     BrowsePage.jsx          Trending movies grid
+  /new-releases                 BrowsePage.jsx          Now playing grid
+  /top-rated                    BrowsePage.jsx          Top rated movies grid
+  /upcoming                     BrowsePage.jsx          Upcoming releases grid
+  /genres                       BrowsePage.jsx          Genre browse grid
+  /ott                          BrowsePage.jsx          OTT trending grid
+  /movie/:movieId               MovieDetailPage.jsx     Full movie detail view
+  /webseries                    WebSeriesPage.jsx       Web series home & rows
+  /webseries/:tvId              WebSeriesDetailPage.jsx TV series detail view
+  /webseries_detail/:tvId       WebSeriesDetailPage.jsx Alias route for TV
+  /search                       SearchPage.jsx          Strict title & AI search
+  /watchlist                    WatchlistPage.jsx       Watchlist + AI taste
+  /history                      WatchlistPage.jsx       History alias
+  /calendar                     CalendarPage.jsx        Monthly release calendar
+  /celebrities                  CelebritiesPage.jsx     Language-aware celebs
+  /person/:personId             PersonPage.jsx          Bio & filmography grid
+  /book/:movieId                BookingPage.jsx         4-step ticket booking
+  /my-bookings                  MyBookingsPage.jsx      Bookings list & cancel
+  /offline                      OfflinePage.jsx         Offline cached fallback
+
+
+--------------------------------------------------------------------------------
+6. BACKEND REST API ENDPOINTS (server/index.js)
+--------------------------------------------------------------------------------
+Health & Cache:
+  GET    /api/health
+  GET    /api/cache/clear
+  GET    /api/tmdb-img/*                 (Cached image proxy + placeholder fallback)
+
+Movie & TV Lists (language-aware via ?lang=te|hi|en|ta|ml|kn|bn|mr):
+  GET    /api/trending, /api/popular, /api/top-rated, /api/upcoming, /api/now-playing
+  GET    /api/search?q=
+  GET    /api/smart-search?q=
+  GET    /api/movies/trending, /popular, /top-rated, /upcoming, /now-playing
+  GET    /api/movies/classics, /genre/:genreId
+  GET    /api/movies/web-series, /web-series/top-rated, /new, /ott, /genre/:genreId
+  GET    /api/ott/trending
+  GET    /api/telugu/*                   (Legacy Telugu list routes kept compatible)
+  GET    /api/telugu/calendar?year=&month=&lang=
+  POST   /api/movies/ott-providers       (Batch OTT badge lookup for cards)
+
+Details, Trailers & Recommendations:
+  GET    /api/movie/:movieId
+  GET    /api/movie/:movieId/streaming
+  GET    /api/movie/:movieId/videos
+  GET    /api/movie/:movieId/recommendations
+  GET    /api/tv/:tvId
+  GET    /api/tv/:tvId/streaming
+  GET    /api/youtube/{trailer,teaser,behind,interviews,featurettes,deleted,songs}?q=
+  GET    /api/latestnews/:movieName
+
+AI Features (Gemini + TMDB fallback):
+  POST   /api/ai/chat
+  GET    /api/aireview/:movieName
+  POST   /api/ai/recommend
+  POST   /api/movie/compare
+
+People / Celebrities:
+  GET    /api/person/search?q=
+  GET    /api/person/:personId
+  GET    /api/person/:personId/credits
+  GET    /api/actors/birthdays-today
+
+Watchlist & Recent (scoped by X-User-ID header):
+  GET    /api/watchlist
+  GET    /api/watchlist/status/:movieId
+  POST   /api/watchlist/{add,remove,favorite,watched,rate,notes,collection}
+  GET    /api/watchlist/summary
+  GET    /api/watchlist/recommendations
+  GET    /api/recent
+  POST   /api/recent/add
+
+User Reviews & Ticket Bookings:
+  GET    /api/movie/:movieId/reviews
+  POST   /api/movie/:movieId/reviews     (Requires authenticated X-User-ID)
+  GET    /api/user/reviews
+  GET    /api/movie/:movieId/shows
+  POST   /api/bookings
+  GET    /api/bookings
+  POST   /api/bookings/:bookingId/cancel
+
+
+--------------------------------------------------------------------------------
+7. DATABASE SCHEMA (SQLite — cinemantra.db)
+--------------------------------------------------------------------------------
+1. watchlist        : id, user_id, movie_id, title, poster, backdrop, rating,
+                      release_date, status, created_at, favorite, watched,
+                      user_rating, notes, collection, genres, language, runtime
+                      [UNIQUE(user_id, movie_id)]
+2. recent           : id, user_id, movie_id, title, poster, backdrop, rating,
+                      release_date, viewed_at [UNIQUE(user_id, movie_id)]
+3. user_preferences : id, user_id, taste_summary, favorite_genres,
+                      favorite_actors, favorite_directors, preferred_runtime,
+                      preferred_years, mood, updated_at
+4. search_history   : id, user_id, query, searched_at
+5. user_reviews     : id, movie_id, user_id, display_name, rating, review_text,
+                      created_at [INDEX(movie_id)]
+6. bookings         : id, user_id, movie_id, movie_title, poster, show_date,
+                      show_time, theater, seats, total_price, status, booked_at
+                      [INDEX(user_id)]
+
+
+--------------------------------------------------------------------------------
+8. KEY ENGINEERING DECISIONS & BUG FIXES COMPLETED
+--------------------------------------------------------------------------------
+1. Full Stack Migration (Python/Flask -> React + Node.js Express):
+   - Replaced Jinja2 templates & 15 vanilla JS files with modular React
+     components, Context API state, and React Router.
+   - Replaced Flask backend with pure ESM Node.js Express using native fetch
+     and built-in node:sqlite (zero native C++ build steps).
+   - Fixed port collision with legacy Flask process by moving Express API &
+     Vite proxy to port 5001.
+
+2. ISP-Proof Cached Image Proxy:
+   - Problem: Direct image.tmdb.org URLs and 302 redirects on proxy failure
+     caused random broken posters due to ISP throttling/blocking.
+   - Fix: Routed 100% of TMDB images through /api/tmdb-img/* with a 350-image
+     24h in-memory buffer cache, 2-attempt retry, local placeholder.svg
+     fallback (no 302 redirects), and loop-safe React onError handlers.
+
+3. Strict Search Relevance Ranking:
+   - Problem: Searching "mirchi" triggered person credits for "Mirchi Shiva",
+     burying the actual movie Mirchi (2013) in row 3.
+   - Fix: Both frontend (SearchPage.jsx, Header.jsx) and backend (tmdb.js)
+     prioritize strict title matches sorted by (exact > starts-with > contains
+     > popularity) and drop unrelated movies. Actor credits are shown only when
+     zero movie titles match.
+
+4. Same-Language & Same-Genre Recommendations:
+   - Problem: Movie detail recommendations returned unrelated languages or empty
+     results when requiring all genres (AND query).
+   - Fix: Changed genre discover query to OR (|), strictly filtered all tabs
+     (Similar, Genre, Actor, Director, AI Recommended) by original_language,
+     ranked by genre overlap + rating + popularity, and required valid posters.
+
+5. AI Chatbot Reliability (NLP + Live TMDB):
+   - Fixed invalid Gemini turn ordering (conversation must start with 'user'
+     and alternate roles cleanly without duplicating the current prompt).
+   - Added a natural language intent parser (language/industry, genre, sort,
+     year, movie vs TV) returning live TMDB poster cards even if Gemini API
+     is unavailable or rate-limited.
+
+6. UI & Layout Polish:
+   - Built reference-inspired dark obsidian UI with gold ratings, color-coded
+     OTT pills, orange Surprise Me pill, purple Ask AI pill, amber Install card.
+   - Fixed independent sidebar scrolling (overscroll-behavior: contain, custom
+     thin scrollbar, bottom padding above floating pills).
+   - Fixed Celebrities page avatars (112x112 circular, concurrency-limited
+     fetching to prevent TMDB 429 errors).
+   - Fixed Person page Filmography grid class mismatch (.pp-timeline ->
+     .pp-film-grid) so posters render in compact rows instead of full-width.
+   - Fixed Top 10 ranked card layout (flex-direction: column + .is-double for
+     rank #10).
+   - Fixed Hero Watch Trailer button icon sizing and raised VideoModal z-index
+     above sticky header/floating widgets.
+
+7. Deployment & Security Readiness:
+   - Confirmed .env is excluded from git history and .gitignore ignores .env,
+     node_modules/, dist/, logs, and SQLite WAL/SHM temp files.
+   - Added Vercel serverless wrapper (api/index.js + vercel.json) with safe
+     /tmp SQLite & in-memory fallback in server/db.js.
+   - Added render.yaml, netlify.toml, and .env.example.
+
+
+--------------------------------------------------------------------------------
+9. SETUP, RUN & DEPLOYMENT COMMANDS
+--------------------------------------------------------------------------------
+Environment Variables (.env — do NOT commit):
+  TMDB_API_KEY=<your_tmdb_key>
+  GEMINI_API_KEY=<your_gemini_key>
+  YOUTUBE_API_KEY=<your_youtube_key>
+  SERPER_API_KEY=<your_serper_key>
+  PORT=5001
+
+Local Development (PowerShell use npm.cmd if scripts disabled):
+  npm.cmd install
+  npm.cmd run dev          # Starts Express (:5001) + Vite (:5173)
+
+Local Production (Single Server):
+  npm.cmd run build        # Bundles React app into dist/
+  npm.cmd start            # Express serves dist/ + /api/* at :5001
+
+Vercel Deployment (Free, Zero Credit Card):
+  1. Visit https://vercel.com/new and import saiteja1435/Cine-mantra.
+  2. Add TMDB_API_KEY, GEMINI_API_KEY, YOUTUBE_API_KEY, SERPER_API_KEY.
+  3. Click Deploy -> Live HTTPS URL ready.
+
+
+--------------------------------------------------------------------------------
+10. COMMON PROJECT REVIEW / VIVA Q&A
+--------------------------------------------------------------------------------
+Q1: Why did you migrate from Flask/Jinja2 to React + Node.js?
+A : React gives reusable component architecture, instant SPA navigation without
+    full page reloads, centralized state via Context API, and a single
+    JavaScript language across both frontend and backend (Node.js/Express).
+
+Q2: Why use a backend image proxy (/api/tmdb-img/*)?
+A : It prevents client-side ISP blocking of image.tmdb.org, keeps caching
+    centralized (350 images / 24h in-memory), retries transient errors, and
+    returns a local SVG placeholder cleanly instead of broken image icons.
+
+Q3: How do you protect API keys?
+A : All secret keys (TMDB, Gemini, YouTube, Serper) live strictly in .env
+    (excluded from Git) and are accessed only on the Express backend — never
+    exposed inside the React bundle.
+
+Q4: How does the AI Chatbot stay reliable if Gemini hits rate limits?
+A : It runs Gemini and a custom NLP intent parser in parallel. The parser
+    extracts industry/language, genres, sort intent, and year directly from
+    natural language and fetches real matching movies from TMDB as a live
+    data source/fallback.
+
+Q5: How is SQLite handled in serverless deployment (Vercel)?
+A : server/db.js detects VERCEL/AWS_LAMBDA_FUNCTION_NAME and stores the DB in
+    writable /tmp, with an automatic in-memory fallback if node:sqlite is
+    unavailable on the host runtime. For persistent production storage across
+    cold starts, the planned upgrade is Firebase Firestore or Supabase.
+
+
+--------------------------------------------------------------------------------
+11. FUTURE ENHANCEMENTS
+--------------------------------------------------------------------------------
+  - Migrate persistent storage (Watchlist, Reviews, Bookings) to Firebase
+    Firestore or Turso/Supabase so data persists across serverless cold starts.
+  - Add real payment gateway integration (Razorpay test mode) for bookings.
+  - Add unit/integration tests (Vitest + Supertest) and CI build checks.
+  - Add code splitting (React.lazy) to split the ~504 kB JS bundle into smaller
+    per-route chunks for even faster initial loads.
+  - Remove remaining legacy locked local files (app.py, routes/, static/,
+    templates/, venv/) from local disk once editor tabs are closed.
+
+================================================================================
+                        END OF PROJECT DOCUMENTATION
+================================================================================

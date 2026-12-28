@@ -10,6 +10,7 @@ import CompareSidebar from './CompareSidebar';
 import ToastContainer from './ToastContainer';
 import OfflineBar from './OfflineBar';
 import PWAInstallBanner from './PWAInstallBanner';
+import MobileBottomNav from './MobileBottomNav';
 
 export default function Layout() {
   const { sidebarCollapsed } = useApp();
@@ -31,6 +32,7 @@ export default function Layout() {
       <CompareSidebar />
       <ToastContainer />
       <PWAInstallBanner />
+      <MobileBottomNav />
     </>
   );
 }

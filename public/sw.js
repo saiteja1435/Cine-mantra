@@ -1,4 +1,4 @@
-const STATIC_V = 'cm-react-static-v1';
+const STATIC_V = 'cm-react-static-v2';
 const API_V = 'cm-react-api-v1';
 const IMG_V = 'cm-react-img-v1';
 const ALL_CACHES = [STATIC_V, API_V, IMG_V];
@@ -8,7 +8,9 @@ const SHELL = [
   '/index.html',
   '/manifest.json',
   '/static/images/placeholder.svg',
-  '/static/images/icon.svg',
+  '/static/images/icon-180.png',
+  '/static/images/icon-192.png',
+  '/static/images/icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {
